@@ -1,0 +1,57 @@
+[
+  {
+    "name": "regular-0",
+    "file": "fonts/regular-0.ttf",
+    "group": "regular"
+  },
+  {
+    "name": "display-1",
+    "file": "fonts/display-1.ttf",
+    "group": "display"
+  },
+  {
+    "name": "heading-2",
+    "file": "fonts/heading-2.ttf",
+    "group": "heading"
+  },
+  {
+    "name": "bold-3",
+    "file": "fonts/bold-3.ttf",
+    "group": "bold"
+  },
+  {
+    "name": "heading-4",
+    "file": "fonts/heading-4.ttf",
+    "group": "heading"
+  },
+  {
+    "name": "bold-5",
+    "file": "fonts/bold-5.ttf",
+    "group": "bold"
+  },
+  {
+    "name": "bold-6",
+    "file": "fonts/bold-6.ttf",
+    "group": "bold"
+  },
+  {
+    "name": "heading-7",
+    "file": "fonts/heading-7.ttf",
+    "group": "heading"
+  },
+  {
+    "name": "bold-8",
+    "file": "fonts/bold-8.ttf",
+    "group": "bold"
+  },
+  {
+    "name": "bold-9",
+    "file": "fonts/bold-9.ttf",
+    "group": "bold"
+  },
+  {
+    "name": "bold-10",
+    "file": "fonts/bold-10.ttf",
+    "group": "bold"
+  }
+]

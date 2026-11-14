@@ -1,0 +1,41 @@
+# Python cache and virtual environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+
+# Local input documents and generated PDFs
+*.pdf
+*.docx
+*.doc
+/input/
+/output/
+
+# Temporary files and build artifacts
+/tmp/
+/temp/
+/dist/
+/build/
+*.egg-info/
+.pdf-convert-*.tmp
+*.log
+
+# Test and analysis cache
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Editor and operating system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
