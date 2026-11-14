@@ -225,6 +225,9 @@ def read_report(reader):
     manuscript = list(range(1, starts[0]))
     if not manuscript:
         raise ValueError('Halaman naskah tidak ditemukan pada laporan.')
+    filter_section = re.search(r'Excluded from Similarity Report\s*\n(.*?)(?=\nSummary\s*$|\Z)',
+                               summary, re.I | re.S)
+    filter_text = filter_section.group(1) if filter_section else ''
     return dict(
         title=value("PAPER NAME"), words=value("WORD COUNT"),
         characters=value("CHARACTER COUNT"), pages=value("PAGE COUNT"),
@@ -238,14 +241,13 @@ def read_report(reader):
             ("Cited material", "Cited Text"),
             ("Abstract", "Abstract"),
             ("Methods and Materials", "Methods and Materials"),
-        ] if needle in summary],
-        small_matches=re.search(r"Small Matches \(([^)]+)\)", summary, re.I),
+        ] if re.search(rf'\b{re.escape(needle)}\b', filter_text, re.I)],
+        small_matches=re.search(r"Small Matches \(([^)]+)\)", filter_text, re.I),
     )
 
 
 def submission_id(report):
-    value = report['report_id']
-    return value if value.lower().startswith('trn:') else f'trn:{value}'
+    return re.sub(r'^(?:trn:)?oid:+', 'trn:oid:::', report['report_id'], flags=re.I)
 
 
 def chrome(c, number, total, section, report, logo, footer_top=759):
@@ -319,10 +321,12 @@ def overview(c, report):
     label(c, 36, 78, f"{report['overall']} Overall Similarity", 18, 'heading')
     label(c, 36, 91.5, 'The combined total of all matches, including overlapping sources, for each database.',
           7.245, color='#626262')
-    label(c, 36, 115.5, 'Filtered from the Report', 8.4975, 'bold')
     exclusions = report['exclusions'][:]
     if report['small_matches']:
         exclusions.append(f"Small Matches ({report['small_matches'].group(1).replace('Less then', 'Less than')})")
+    if exclusions:
+        label(c, 36, 115.5, 'Filtered from the Report', 8.4975, 'bold')
+    summary_top = 115.5
     for i, title in enumerate(exclusions):
         baseline = 131.25 + i * 14.25 - (0.75 if i >= 2 else 0)
         c.setFillColor(HexColor('#181818'))
@@ -333,10 +337,12 @@ def overview(c, report):
         p.close()
         c.drawPath(p, fill=1, stroke=0)
         label(c, 43.5, baseline, title, 7.245)
-    offset = max(0, len(exclusions) - 3) * 14.25
-    divider(c, 176.25 + offset)
-    database_summary(c, report, 199.5 + offset)
-    divider(c, 262.5 + offset)
+    if exclusions:
+        separator_top = baseline + 17.25
+        divider(c, separator_top)
+        summary_top = separator_top + 23.25
+    database_summary(c, report, summary_top)
+    divider(c, summary_top + 63)
 
 
 def source_list(c, report, sources, first):
