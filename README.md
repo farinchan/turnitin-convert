@@ -32,7 +32,31 @@ dan penanda dibaca dari PDF yang dimasukkan. Jumlah halaman hasil, pembagian
 sumber dan penomoran dihitung otomatis. Konversi tidak menghitung ulang skor
 similarity dan tidak memerlukan PDF contoh atau internet.
 
-## Opsi tambahan
+## Versi web lokal
+
+```powershell
+python web.py
+```
+
+Buka **http://127.0.0.1:8000**. Isi author dan description bila diperlukan,
+pilih PDF, lalu klik **Konversi dan unduh**. Hasil diunduh dengan nama
+`nama_input_converted.pdf`; metadata Title dan Subject tetap kosong.
+
+Versi web memakai dependency konverter yang sama, tanpa paket web tambahan.
+Pertahankan `web.py` dan folder `templates/` di sebelah `main.py`.
+Upload maksimal 50 MB, waktu konversi maksimal 5 menit, dan maksimal dua
+konversi bersamaan. Upload dan hasil sementara dihapus sesudah respons dibuat.
+
+Untuk mengganti port:
+
+```powershell
+python web.py --port 8080
+```
+
+Server bawaan ini untuk pemakaian lokal. Untuk menyediakan layanan publik,
+gunakan hosting/server aplikasi dengan pengaturan akses yang sesuai.
+
+## Opsi konversi melalui terminal
 
 ```powershell
 python main.py input.pdf "D:\Hasil\laporan.pdf"
