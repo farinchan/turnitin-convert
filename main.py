@@ -52,7 +52,7 @@ def load_assets():
         groups.setdefault(entry['group'], []).append(name)
     if not {'regular', 'bold', 'heading', 'display'} <= groups.keys():
         raise ValueError('Aset font tidak lengkap. Pulihkan folder assets dari paket aplikasi.')
-    if not {'logo', 'internet', 'publication', 'student', 'document'} <= vectors.keys():
+    if not {'logo', 'internet', 'publication', 'student', 'description'} <= vectors.keys():
         raise ValueError('Aset ikon tidak lengkap. Pulihkan folder assets dari paket aplikasi.')
     FONT_GROUPS.update(groups)
     VECTORS.update(vectors)
@@ -283,9 +283,11 @@ def make_page(number, total, section, report, logo, draw=None, footer_top=759):
 
 
 def cover(c, report):
-    label(c, 36, 363.75, report.get('author') or 'Similarity Report', 19.995, 'display', max_width=540)
+    author = (report.get('author') or '').strip()
+    if author:
+        label(c, 36, 363.75, author, 19.995, 'display', max_width=540)
     label(c, 36, 390, report['title'], 13.995, 'heading', max_width=540)
-    vector(c, 'document', 36, 403)
+    vector(c, 'description', 36, 403)
     label(c, 51.75, 411, report.get('description') or 'Nagastra Publisher',
           8.4975, color='#626262', max_width=524.25)
     divider(c, 434.25)
