@@ -38,6 +38,37 @@ def multipart(filename, data, author='Penulis Web', description='Deskripsi uji')
 
 
 class WebTests(unittest.TestCase):
+    def test_logo_page_is_separate_and_links_to_similarity_page(self):
+        page = web.form_page(mode='logo').decode('utf-8')
+        self.assertIn('action="/replace-logo"', page)
+        self.assertIn('href="/"', page)
+        self.assertIn('Turnitin AI to iThenticate AI', page)
+        self.assertNotIn('name="author"', page)
+        self.assertNotIn('name="description"', page)
+        self.assertIn('href="/ganti-logo"', web.form_page().decode('utf-8'))
+
+    def test_logo_upload_preserves_content_and_replaces_image_resource(self):
+        data = io.BytesIO()
+        c = canvas.Canvas(data, pagesize=(612, 792))
+        c.drawImage(str(web.ROOT / 'logo.jpg'), 36, 751.5, width=55, height=16.5)
+        c.drawImage(str(web.ROOT / 'logo.jpg'), 36, 27.5, width=55, height=16.5)
+        c.drawString(36, 700, '55% detected as AI - original content')
+        c.showPage()
+        c.save()
+        original = PdfReader(io.BytesIO(data.getvalue()))
+        result, name = web.replace_logo_upload('cek ai.pdf', data.getvalue())
+        updated = PdfReader(io.BytesIO(result))
+        self.assertEqual(name, 'cek ai_ithenticate.pdf')
+        self.assertEqual(len(updated.pages), 1)
+        self.assertEqual(original.pages[0].extract_text(), updated.pages[0].extract_text())
+        self.assertEqual(original.pages[0].get_contents().get_data(), updated.pages[0].get_contents().get_data())
+        objects = updated.pages[0]['/Resources']['/XObject']
+        self.assertTrue(all(obj.get_object()['/Subtype'] == '/Form' for obj in objects.values()))
+
+    def test_logo_upload_reports_unsupported_pdf(self):
+        with self.assertRaisesRegex(web.FormError, 'Logo header/footer tidak ditemukan'):
+            web.replace_logo_upload('ordinary.pdf', pdf_fixture())
+
     def test_upload_preserves_pdf_bytes_and_form_fields(self):
         data = pdf_fixture()
         args = web.parse_form(*multipart('laporan baru.pdf', data))

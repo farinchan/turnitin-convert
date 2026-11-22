@@ -24,6 +24,7 @@ try:
     from reportlab.pdfgen import canvas
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
+    from replace_pdf_logo import draw_svg_logo
 except ModuleNotFoundError as exc:
     raise SystemExit(
         f'Dependency belum tersedia: {exc.name}.\n'
@@ -254,12 +255,17 @@ def chrome(c, number, total, section, report, logo, footer_top=759):
     body = section == 'Integrity Submission'
     for baseline_top in ((27, 773) if body else (38.25, footer_top)):
         if body:
-            image = ImageReader(str(logo))
-            c.drawImage(image, 44, HEIGHT - baseline_top - 5, width=63.4535948,
-                        height=18.67, mask='auto')
+            if logo.suffix.lower() == '.svg':
+                draw_svg_logo(c, logo, 44, HEIGHT - baseline_top - 5, 63.4535948, 18.67)
+            else:
+                image = ImageReader(str(logo))
+                c.drawImage(image, 44, HEIGHT - baseline_top - 5, width=63.4535948,
+                            height=18.67, mask='auto')
             x, right, size = 117.4535948, 568, 7.5
         else:
-            if logo == Path(__file__).with_name('logo.jpg'):
+            if logo.suffix.lower() == '.svg':
+                draw_svg_logo(c, logo, 36, HEIGHT - baseline_top - 6.75, 60, 18)
+            elif logo == Path(__file__).with_name('logo.jpg'):
                 vector(c, 'logo', 36, baseline_top - 11.25)
             else:
                 c.drawImage(ImageReader(str(logo)), 36, HEIGHT - baseline_top - 6.75,
@@ -524,7 +530,7 @@ def convert(input_path, output_path=None, logo=None, author=None, description=No
     if output_path.exists() and not force:
         raise FileExistsError(f"Output sudah ada: {output_path}. Pilih nama baru.")
     load_assets()
-    logo = Path(logo).expanduser().resolve() if logo else Path(__file__).with_name('logo.jpg')
+    logo = Path(logo).expanduser().resolve() if logo else Path(__file__).with_name('logo-turnitin.svg')
     if not logo.is_file():
         raise FileNotFoundError(f'Logo tidak ditemukan: {logo}')
     reader = PdfReader(input_path)
@@ -591,7 +597,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', help='Path laporan iThenticate PDF')
     parser.add_argument('output', nargs='?', help='Opsional; default: <nama_input>_converted.pdf')
-    parser.add_argument("--logo", type=Path, default=Path(__file__).with_name("logo.jpg"))
+    parser.add_argument("--logo", type=Path, default=Path(__file__).with_name("logo-turnitin.svg"))
     parser.add_argument('--author', help='Nama penulis untuk judul sampul (opsional)')
     parser.add_argument('--description', help='Keterangan di bawah nama dokumen (opsional)')
     parser.add_argument('--force', action='store_true', help='Timpa file hasil yang sudah ada')

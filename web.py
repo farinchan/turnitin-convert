@@ -72,6 +72,21 @@ def parse_form(content_type, body):
     return filename, upload[1], fields.get('author', ''), fields.get('description', '')
 
 
+def run_pdf_command(command, output_path, failure_message):
+    try:
+        result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True,
+                                encoding='utf-8', errors='replace', timeout=CONVERSION_TIMEOUT,
+                                env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
+    except subprocess.TimeoutExpired as exc:
+        raise FormError('Proses melewati batas 5 menit. Coba file yang lebih kecil.', 504) from exc
+    if result.returncode or not output_path.is_file():
+        logging.error('PDF processing failed: %s', result.stderr.strip())
+        detail = next((line.removeprefix('Gagal:').strip()
+                       for line in reversed(result.stderr.splitlines()) if line.startswith('Gagal:')), '')
+        raise FormError(detail or failure_message, 422)
+    return output_path.read_bytes()
+
+
 def convert_upload(filename, data, author='', description=''):
     # Each request gets its own files and Python process. PDF/font state cannot
     # leak across simultaneous conversions, and temporary uploads are removed.
@@ -84,23 +99,38 @@ def convert_upload(filename, data, author='', description=''):
             command.extend(['--author', author])
         if description:
             command.extend(['--description', description])
-        try:
-            result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True,
-                                    encoding='utf-8', errors='replace', timeout=CONVERSION_TIMEOUT,
-                                    env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
-        except subprocess.TimeoutExpired as exc:
-            raise FormError('Konversi melewati batas 5 menit. Coba file yang lebih kecil.', 504) from exc
-        if result.returncode or not output_path.is_file():
-            logging.error('PDF conversion failed: %s', result.stderr.strip())
-            detail = next((line.removeprefix('Gagal:').strip()
-                           for line in reversed(result.stderr.splitlines()) if line.startswith('Gagal:')), '')
-            raise FormError(detail or 'Konversi gagal. Pastikan PDF merupakan laporan iThenticate yang didukung.', 422)
-        return output_path.read_bytes(), f'{Path(filename).stem}_converted.pdf'
+        pdf = run_pdf_command(command, output_path,
+                              'Konversi gagal. Pastikan PDF merupakan laporan iThenticate yang didukung.')
+        return pdf, f'{Path(filename).stem}_converted.pdf'
 
 
-def form_page(error=''):
+def replace_logo_upload(filename, data):
+    with tempfile.TemporaryDirectory(prefix='pdf-logo-web-') as directory:
+        input_path = Path(directory) / 'input.pdf'
+        output_path = Path(directory) / 'output.pdf'
+        input_path.write_bytes(data)
+        command = [sys.executable, str(ROOT / 'replace_pdf_logo.py'), str(input_path),
+                   str(ROOT / 'logo-ithenticate.svg'), str(output_path)]
+        pdf = run_pdf_command(command, output_path,
+                              'Gagal mengganti logo. Gunakan laporan cek AI dengan logo Turnitin pada header/footer.')
+        return pdf, f'{Path(filename).stem}_ithenticate.pdf'
+
+
+def form_page(error='', mode='similarity'):
+    is_logo = mode == 'logo'
     template = Template((ROOT / 'templates' / 'index.html').read_text(encoding='utf-8'))
-    return template.substitute(error=html.escape(error)).encode('utf-8')
+    return template.substitute(
+        error=html.escape(error),
+        title='Turnitin AI to iThenticate AI' if is_logo else 'PDF Converter',
+        intro=('Upload PDF cek AI untuk mengganti logo header dan footer menjadi iThenticate.'
+               if is_logo else 'Upload laporan iThenticate, lalu unduh hasil konversinya.'),
+        action='/replace-logo' if is_logo else '/convert',
+        author_fields='' if is_logo else (ROOT / 'templates' / 'author_fields.html').read_text(encoding='utf-8'),
+        button='Ganti logo dan unduh' if is_logo else 'Konversi dan unduh',
+        processing='Sedang mengganti logo PDF. Mohon tunggu.' if is_logo else 'Sedang mengonversi PDF. Mohon tunggu.',
+        similarity_current='' if is_logo else 'aria-current="page"',
+        logo_current='aria-current="page"' if is_logo else '',
+    ).encode('utf-8')
 
 
 class RequestHandler(BaseHTTPRequestHandler):
@@ -124,16 +154,19 @@ class RequestHandler(BaseHTTPRequestHandler):
         if 'application/json' in self.headers.get('Accept', ''):
             self.reply(error.status, json.dumps({'error': str(error)}).encode('utf-8'), 'application/json; charset=utf-8')
         else:
-            self.reply(error.status, form_page(str(error)), 'text/html; charset=utf-8')
+            mode = 'logo' if urlsplit(self.path).path.rstrip('/') == '/replace-logo' else 'similarity'
+            self.reply(error.status, form_page(str(error), mode), 'text/html; charset=utf-8')
 
     def do_GET(self):
-        if urlsplit(self.path).path == '/':
-            self.reply(200, form_page(), 'text/html; charset=utf-8')
+        path = urlsplit(self.path).path.rstrip('/') or '/'
+        if path in ('/', '/ganti-logo'):
+            self.reply(200, form_page(mode='logo' if path == '/ganti-logo' else 'similarity'), 'text/html; charset=utf-8')
         else:
             self.reply(404, b'Halaman tidak ditemukan.', 'text/plain; charset=utf-8')
 
     def do_POST(self):
-        if urlsplit(self.path).path != '/convert':
+        path = urlsplit(self.path).path.rstrip('/')
+        if path not in ('/convert', '/replace-logo'):
             self.reply(404, b'Halaman tidak ditemukan.', 'text/plain; charset=utf-8')
             return
         acquired = False
@@ -154,7 +187,10 @@ class RequestHandler(BaseHTTPRequestHandler):
             if len(body) != length:
                 raise FormError('Upload tidak lengkap. Coba lagi.')
             filename, data, author, description = parse_form(self.headers.get('Content-Type'), body)
-            pdf, download_name = convert_upload(filename, data, author, description)
+            if path == '/replace-logo':
+                pdf, download_name = replace_logo_upload(filename, data)
+            else:
+                pdf, download_name = convert_upload(filename, data, author, description)
             self.reply(200, pdf, 'application/pdf', {
                 'Content-Disposition': f'attachment; filename="converted.pdf"; filename*=UTF-8\'\'{quote(download_name, safe="")}',
             })

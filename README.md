@@ -41,9 +41,20 @@ python web.py
 Buka **http://127.0.0.1:8000**. Isi author dan description bila diperlukan,
 pilih PDF, lalu klik **Konversi dan unduh**. Hasil diunduh dengan nama
 `nama_input_converted.pdf`; metadata Title dan Subject tetap kosong.
+Fitur **ithenticate to Turnitin** menggunakan `logo-turnitin.svg` sebagai
+logo header dan footer di seluruh halaman hasil, termasuk sampul dan naskah.
+
+Menu **Turnitin AI to iThenticate AI** membuka **http://127.0.0.1:8000/ganti-logo**.
+Upload PDF laporan cek AI, lalu klik **Ganti logo dan unduh**. Logo Turnitin
+di header/footer diganti dengan `logo-ithenticate.svg`, dengan isi dan highlight
+tetap dipertahankan. Hasil diunduh sebagai `nama_input_ithenticate.pdf`.
+Halaman ini tidak memerlukan author atau description. Mendukung logo raster
+Turnitin pada laporan seperti contoh `cek ai (1).pdf`.
 
 Versi web memakai dependency konverter yang sama, tanpa paket web tambahan.
 Pertahankan `web.py` dan folder `templates/` di sebelah `main.py`.
+Untuk fitur ganti logo, sertakan juga `replace_pdf_logo.py` dan
+`logo-ithenticate.svg` di folder aplikasi.
 Upload maksimal 50 MB, waktu konversi maksimal 5 menit, dan maksimal dua
 konversi bersamaan. Upload dan hasil sementara dihapus sesudah respons dibuat.
 
@@ -72,7 +83,8 @@ Kesalahan input memakai exit code 1; argumen tidak lengkap memakai code 2.
 
 ## File aplikasi
 
-Pertahankan `main.py`, `requirements.txt`, `logo.jpg`, `README.md`, dan folder
+Pertahankan `main.py`, `replace_pdf_logo.py`, `logo-turnitin.svg`, `logo-ithenticate.svg`,
+`requirements.txt`, `logo.jpg`, `README.md`, dan folder
 `assets/` beserta isinya. Semua aset dicari relatif terhadap lokasi script.
 Paket `pdf-converter-production.zip` hanya memuat file aplikasi tersebut.
 File contoh, folder tmp, tests, dan inspect_reference.py tidak diperlukan
