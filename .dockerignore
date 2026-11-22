@@ -1,0 +1,14 @@
+# Only runtime dependencies and application files enter the build context.
+**
+!Dockerfile
+!requirements.txt
+!main.py
+!web.py
+!replace_pdf_logo.py
+!logo.jpg
+!logo-turnitin.svg
+!logo-ithenticate.svg
+!assets/
+!assets/**
+!templates/
+!templates/**

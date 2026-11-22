@@ -32,7 +32,43 @@ dan penanda dibaca dari PDF yang dimasukkan. Jumlah halaman hasil, pembagian
 sumber dan penomoran dihitung otomatis. Konversi tidak menghitung ulang skor
 similarity dan tidak memerlukan PDF contoh atau internet.
 
-## Versi web lokal
+## Menjalankan web dengan Docker Compose
+
+Pastikan Docker dengan Compose tersedia dan engine-nya sudah berjalan.
+Di folder project, jalankan:
+
+```powershell
+docker compose up --build -d
+```
+
+Buka **http://localhost:8000**. Kedua menu konversi tersedia, termasuk
+semua font, ikon, dan logo. Python/dependency tidak perlu dipasang di host.
+
+```powershell
+# Lihat status dan log.
+docker compose ps
+docker compose logs -f web
+
+# Hentikan aplikasi.
+docker compose down
+```
+
+Jika port 8000 sudah dipakai, tentukan port lain melalui environment:
+
+```powershell
+$env:WEB_PORT = "8080"
+docker compose up --build -d
+```
+
+Kemudian buka **http://localhost:8080**. Konfigurasi default membuka port
+hanya di komputer lokal. PDF input/hasil tidak dimasukkan ke image;
+upload dan hasil sementara berada di `/tmp` container dan tidak disimpan
+sebagai arsip permanen. Semua hasil diunduh melalui browser.
+Setelah mengubah kode atau aset, jalankan kembali perintah dengan `--build`.
+
+Referensi konfigurasi: [Docker Compose services](https://docs.docker.com/reference/compose-file/services/).
+
+## Menjalankan web tanpa Docker
 
 ```powershell
 python web.py
