@@ -1,5 +1,69 @@
 [
   {
+    "name": "uts-regular-0",
+    "file": "fonts/uts-regular-0.ttf",
+    "group": "regular",
+    "ascent": 1069.0,
+    "descent": -293.0,
+    "cap_height": 714.0
+  },
+  {
+    "name": "uts-heading-1",
+    "file": "fonts/uts-heading-1.ttf",
+    "group": "heading",
+    "ascent": 1000.0,
+    "descent": -250.0,
+    "cap_height": 700.0
+  },
+  {
+    "name": "uts-display-2",
+    "file": "fonts/uts-display-2.ttf",
+    "group": "display",
+    "ascent": 1000.0,
+    "descent": -250.0,
+    "cap_height": 700.0
+  },
+  {
+    "name": "uts-bold-3",
+    "file": "fonts/uts-bold-3.ttf",
+    "group": "bold",
+    "ascent": 1069.0,
+    "descent": -293.0,
+    "cap_height": 714.0
+  },
+  {
+    "name": "uts-regular-4",
+    "file": "fonts/uts-regular-4.ttf",
+    "group": "regular",
+    "ascent": 1069.0,
+    "descent": -293.0,
+    "cap_height": 714.0
+  },
+  {
+    "name": "uts-heading-5",
+    "file": "fonts/uts-heading-5.ttf",
+    "group": "heading",
+    "ascent": 1000.0,
+    "descent": -250.0,
+    "cap_height": 700.0
+  },
+  {
+    "name": "uts-regular-6",
+    "file": "fonts/uts-regular-6.ttf",
+    "group": "regular",
+    "ascent": 1069.0,
+    "descent": -293.0,
+    "cap_height": 714.0
+  },
+  {
+    "name": "uts-bold-7",
+    "file": "fonts/uts-bold-7.ttf",
+    "group": "bold",
+    "ascent": 1069.0,
+    "descent": -293.0,
+    "cap_height": 714.0
+  },
+  {
     "name": "regular-0",
     "file": "fonts/regular-0.ttf",
     "group": "regular"

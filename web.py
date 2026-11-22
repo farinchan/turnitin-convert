@@ -29,7 +29,7 @@ class FormError(ValueError):
         self.status = status
 
 
-def parse_form(content_type, body):
+def parse_form(content_type, body, include_context=False):
     if not content_type or not content_type.lower().startswith('multipart/form-data;'):
         raise FormError('Kirim file PDF melalui form upload.')
     try:
@@ -51,7 +51,7 @@ def parse_form(content_type, body):
             if upload is not None:
                 raise FormError('Upload satu file PDF saja.')
             upload = (part.get_filename() or '', payload)
-        elif name in ('author', 'description'):
+        elif name in ('author', 'description', 'issue', 'journal'):
             if name in fields:
                 raise FormError('Data form tidak valid.')
             try:
@@ -67,9 +67,12 @@ def parse_form(content_type, body):
         raise FormError('Ukuran file maksimal 50 MB.', 413)
     if len(fields.get('author', '')) > 150 or len(fields.get('description', '')) > 1000:
         raise FormError('Author maksimal 150 karakter dan description maksimal 1.000 karakter.')
+    if any(len(fields.get(key, '')) > 150 for key in ('issue', 'journal')):
+        raise FormError('Issue dan journal maksimal 150 karakter.')
     if any('\x00' in value for value in fields.values()):
         raise FormError('Teks author atau description tidak valid.')
-    return filename, upload[1], fields.get('author', ''), fields.get('description', '')
+    result = (filename, upload[1], fields.get('author', ''), fields.get('description', ''))
+    return result + (fields.get('issue',''),fields.get('journal','')) if include_context else result
 
 
 def run_pdf_command(command, output_path, failure_message):
@@ -87,7 +90,7 @@ def run_pdf_command(command, output_path, failure_message):
     return output_path.read_bytes()
 
 
-def convert_upload(filename, data, author='', description=''):
+def convert_upload(filename, data, author='', description='', issue='', journal=''):
     # Each request gets its own files and Python process. PDF/font state cannot
     # leak across simultaneous conversions, and temporary uploads are removed.
     with tempfile.TemporaryDirectory(prefix='pdf-converter-web-') as directory:
@@ -99,6 +102,10 @@ def convert_upload(filename, data, author='', description=''):
             command.extend(['--author', author])
         if description:
             command.extend(['--description', description])
+        if issue:
+            command.extend(['--issue', issue])
+        if journal:
+            command.extend(['--journal', journal])
         pdf = run_pdf_command(command, output_path,
                               'Konversi gagal. Pastikan PDF merupakan laporan iThenticate yang didukung.')
         return pdf, f'{Path(filename).stem}_converted.pdf'
@@ -186,11 +193,11 @@ class RequestHandler(BaseHTTPRequestHandler):
             body = self.rfile.read(length)
             if len(body) != length:
                 raise FormError('Upload tidak lengkap. Coba lagi.')
-            filename, data, author, description = parse_form(self.headers.get('Content-Type'), body)
+            filename, data, author, description, issue, journal = parse_form(self.headers.get('Content-Type'), body, include_context=True)
             if path == '/replace-logo':
                 pdf, download_name = replace_logo_upload(filename, data)
             else:
-                pdf, download_name = convert_upload(filename, data, author, description)
+                pdf, download_name = convert_upload(filename, data, author, description, issue, journal)
             self.reply(200, pdf, 'application/pdf', {
                 'Content-Disposition': f'attachment; filename="converted.pdf"; filename*=UTF-8\'\'{quote(download_name, safe="")}',
             })

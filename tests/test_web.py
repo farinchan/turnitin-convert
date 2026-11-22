@@ -27,10 +27,10 @@ def pdf_fixture():
     return data.getvalue()
 
 
-def multipart(filename, data, author='Penulis Web', description='Deskripsi uji'):
+def multipart(filename, data, author='Penulis Web', description='Deskripsi uji', issue='', journal=''):
     boundary = '----PDFConverterTestBoundary'
     parts = []
-    for key, value in [('author', author), ('description', description)]:
+    for key, value in [('author', author), ('description', description), ('issue',issue), ('journal',journal)]:
         parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode('utf-8'))
     parts.append(f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{filename}"\r\nContent-Type: application/pdf\r\n\r\n'.encode('utf-8'))
     parts.extend([data, f'\r\n--{boundary}--\r\n'.encode('ascii')])
@@ -38,6 +38,10 @@ def multipart(filename, data, author='Penulis Web', description='Deskripsi uji')
 
 
 class WebTests(unittest.TestCase):
+    def test_issue_and_journal_are_read_from_upload_form(self):
+        data=web.parse_form(*multipart('input.pdf',pdf_fixture(),issue='Issue 9',journal='Journal Baru'),include_context=True)
+        self.assertEqual(data[-2:],('Issue 9','Journal Baru'))
+
     def test_logo_page_is_separate_and_links_to_similarity_page(self):
         page = web.form_page(mode='logo').decode('utf-8')
         self.assertIn('action="/replace-logo"', page)
@@ -76,13 +80,15 @@ class WebTests(unittest.TestCase):
 
     def test_upload_runs_real_converter_and_keeps_metadata_empty(self):
         args = web.parse_form(*multipart('laporan baru.pdf', pdf_fixture()))
-        pdf, name = web.convert_upload(*args)
+        pdf, name = web.convert_upload(*args, issue='Issue Web', journal='Journal Web')
         reader = PdfReader(io.BytesIO(pdf))
         self.assertEqual(name, 'laporan baru_converted.pdf')
         self.assertEqual(len(reader.pages), 3)
         cover = ''.join(reader.pages[0].extract_text().split())
         self.assertIn('PenulisWeb', cover)
         self.assertIn('Deskripsiuji', cover)
+        self.assertIn('IssueWeb',cover)
+        self.assertIn('JournalWeb',cover)
         self.assertEqual(reader.metadata.get('/Title'), '')
         self.assertEqual(reader.metadata.get('/Subject'), '')
         self.assertIn('Original manuscript', reader.pages[-1].extract_text())

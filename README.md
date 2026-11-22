@@ -43,6 +43,17 @@ pilih PDF, lalu klik **Konversi dan unduh**. Hasil diunduh dengan nama
 `nama_input_converted.pdf`; metadata Title dan Subject tetap kosong.
 Fitur **ithenticate to Turnitin** menggunakan `logo-turnitin.svg` sebagai
 logo header dan footer di seluruh halaman hasil, termasuk sampul dan naskah.
+Issue dan Journal juga tersedia sebagai kolom opsional pada sampul. Baris
+yang tidak diisi tidak ditampilkan; author kosong tetap tidak memakai default.
+Download Date menunjukkan waktu konversi, bukan tanggal yang disalin dari contoh.
+
+Layout mengikuti referensi terbaru: ukuran Letter, margin luar 36 pt,
+font Lexend Deca/Noto Sans, header/footer 6 pt, kolom sumber 364 pt,
+jarak sumber 48 pt, 11 sumber di halaman pertama dan 14 pada halaman berikutnya.
+Penanda similarity berada di margin kiri dan memakai warna yang sama dengan
+daftar sumber; penanda yang bertemu pada satu baris ditata berdampingan.
+Halaman naskah Letter mempertahankan posisi asli; ukuran lain diskalakan
+proporsional ke area yang tersedia. Isi naskah tidak ditulis ulang.
 
 Menu **Turnitin AI to iThenticate AI** membuka **http://127.0.0.1:8000/ganti-logo**.
 Upload PDF laporan cek AI, lalu klik **Ganti logo dan unduh**. Logo Turnitin
@@ -73,6 +84,7 @@ gunakan hosting/server aplikasi dengan pengaturan akses yang sesuai.
 python main.py input.pdf "D:\Hasil\laporan.pdf"
 python main.py input.pdf --force
 python main.py input.pdf --author "Nama Penulis" --description "Keterangan dokumen"
+python main.py input.pdf --author "Nama Penulis" --issue "Issue 3" --journal "Nama Jurnal" --description "Nama Institusi"
 python main.py --help
 ```
 
