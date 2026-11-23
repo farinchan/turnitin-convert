@@ -550,6 +550,11 @@ def default_output_path(input_path, force=False):
 
 def write_verified_pdf(writer, output_path, total, report, force=False):
     """Validate a temporary file before publishing the finished PDF."""
+    # Merging pages expands their content streams and embeds repeated assets.
+    # Recompress drawing commands and share identical fonts/images losslessly.
+    for page in writer.pages:
+        page.compress_content_streams(level=9)
+    writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(prefix='.pdf-convert-', suffix='.tmp', dir=output_path.parent)
     temporary = Path(temporary)

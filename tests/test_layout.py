@@ -1,6 +1,7 @@
 import io
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 import sys
 
@@ -38,6 +39,27 @@ def legacy_fixture(path, count=28):
 
 
 class LayoutTests(unittest.TestCase):
+    def test_lossless_compression_reduces_size_and_preserves_page_contents(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'source.pdf'
+            baseline = Path(folder) / 'uncompressed.pdf'
+            legacy_fixture(source)
+            write_verified = main.write_verified_pdf
+
+            def capture_baseline(writer, *args, **kwargs):
+                writer.write(baseline)
+                return write_verified(writer, *args, **kwargs)
+
+            with patch.object(main, 'write_verified_pdf', side_effect=capture_baseline):
+                output = main.convert(source)
+            self.assertLess(output.stat().st_size, baseline.stat().st_size * 0.75)
+            before, after = PdfReader(baseline), PdfReader(output)
+            self.assertEqual(len(before.pages), len(after.pages))
+            for original, compressed in zip(before.pages, after.pages):
+                self.assertEqual(original.extract_text(), compressed.extract_text())
+                self.assertEqual(original.get_contents().get_data(), compressed.get_contents().get_data())
+                self.assertEqual(original.mediabox, compressed.mediabox)
+
     def test_actual_conversion_paginates_sources_and_keeps_margin_links(self):
         with tempfile.TemporaryDirectory() as folder:
             source=Path(folder)/'source.pdf';legacy_fixture(source)

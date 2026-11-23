@@ -32,6 +32,11 @@ dan penanda dibaca dari PDF yang dimasukkan. Jumlah halaman hasil, pembagian
 sumber dan penomoran dihitung otomatis. Konversi tidak menghitung ulang skor
 similarity dan tidak memerlukan PDF contoh atau internet.
 
+Hasil otomatis dikompresi tanpa menurunkan kualitas: perintah gambar halaman
+dikompresi dan aset identik (misalnya font/ikon) disimpan bersama. Teks tetap
+bisa dipilih, gambar tidak diturunkan resolusinya, dan highlight dipertahankan.
+Ukuran akhir tetap bergantung pada jumlah halaman dan gambar pada input.
+
 ## Menjalankan web dengan Docker Compose
 
 Pastikan Docker dengan Compose tersedia dan engine-nya sudah berjalan.
