@@ -17,8 +17,8 @@ python -m pip install -r requirements.txt
 python main.py nama_filenya.pdf
 ```
 
-Hasil otomatis berada di folder input: `nama_filenya_converted.pdf`.
-Jika sudah ada, nama hasil berikutnya menjadi `nama_filenya_converted_2.pdf`,
+Hasil otomatis berada di folder input: `nama_filenya_turnitin.pdf`.
+Jika sudah ada, nama hasil berikutnya menjadi `nama_filenya_turnitin_2.pdf`,
 kemudian `_3.pdf`, dan seterusnya. Input tidak diubah.
 
 Untuk path dengan spasi:
@@ -81,7 +81,7 @@ python web.py
 
 Buka **http://127.0.0.1:8000**. Isi author dan description bila diperlukan,
 pilih PDF, lalu klik **Konversi dan unduh**. Hasil diunduh dengan nama
-`nama_input_converted.pdf`; metadata Title dan Subject tetap kosong.
+`nama_input_turnitin.pdf`; metadata Title dan Subject tetap kosong.
 Fitur **ithenticate to Turnitin** menggunakan `logo-turnitin.svg` sebagai
 logo header dan footer di seluruh halaman hasil, termasuk sampul dan naskah.
 Issue dan Journal juga tersedia sebagai kolom opsional pada sampul. Baris
@@ -148,6 +148,9 @@ untuk menjalankan aplikasi.
 Struktur laporan iThenticate berbasis teks seperti input proyek ini:
 halaman metadata berbahasa Inggris, naskah, kemudian Sources overview di akhir.
 Jumlah sumber/halaman boleh berbeda. Laporan 0% tanpa sumber juga didukung.
+Ekspor similarity seperti `Kasus_PPG_Similarity.pdf` juga bisa ditata ulang
+melalui CLI atau web. Format ini menggunakan sampul, Integrity Overview,
+dan halaman naskah Letter dengan konten tertanam.
 Parser penanda tidak bergantung pada nama font acak dalam PDF.
 Jenis sumber Internet, Publication, Student papers, Crossref, dan Crossref
 Posted Content didukung. Judul sumber dapat terdiri dari beberapa baris.

@@ -21,6 +21,8 @@ MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 64 * 1024
 CONVERSION_TIMEOUT = 300
 CONVERSION_SLOTS = threading.BoundedSemaphore(2)
+TURNITIN_FALLBACK = 'hasil_turnitin.pdf'
+ITHENTICATE_FALLBACK = 'hasil_ithenticate.pdf'
 
 
 class FormError(ValueError):
@@ -107,8 +109,8 @@ def convert_upload(filename, data, author='', description='', issue='', journal=
         if journal:
             command.extend(['--journal', journal])
         pdf = run_pdf_command(command, output_path,
-                              'Konversi gagal. Pastikan PDF merupakan laporan iThenticate yang didukung.')
-        return pdf, f'{Path(filename).stem}_converted.pdf'
+                              'Konversi gagal. Pastikan PDF merupakan laporan similarity yang didukung.')
+        return pdf, f'{Path(filename).stem}_turnitin.pdf'
 
 
 def replace_logo_upload(filename, data):
@@ -130,8 +132,9 @@ def form_page(error='', mode='similarity'):
         error=html.escape(error),
         title='Turnitin AI to iThenticate AI' if is_logo else 'PDF Converter',
         intro=('Upload PDF cek AI untuk mengganti logo header dan footer menjadi iThenticate.'
-               if is_logo else 'Upload laporan iThenticate, lalu unduh hasil konversinya.'),
+               if is_logo else 'Upload laporan similarity, lalu unduh hasil konversinya.'),
         action='/replace-logo' if is_logo else '/convert',
+        download_fallback=ITHENTICATE_FALLBACK if is_logo else TURNITIN_FALLBACK,
         author_fields='' if is_logo else (ROOT / 'templates' / 'author_fields.html').read_text(encoding='utf-8'),
         button='Ganti logo dan unduh' if is_logo else 'Konversi dan unduh',
         processing='Sedang mengganti logo PDF. Mohon tunggu.' if is_logo else 'Sedang mengonversi PDF. Mohon tunggu.',
@@ -196,10 +199,12 @@ class RequestHandler(BaseHTTPRequestHandler):
             filename, data, author, description, issue, journal = parse_form(self.headers.get('Content-Type'), body, include_context=True)
             if path == '/replace-logo':
                 pdf, download_name = replace_logo_upload(filename, data)
+                fallback_name = ITHENTICATE_FALLBACK
             else:
                 pdf, download_name = convert_upload(filename, data, author, description, issue, journal)
+                fallback_name = TURNITIN_FALLBACK
             self.reply(200, pdf, 'application/pdf', {
-                'Content-Disposition': f'attachment; filename="converted.pdf"; filename*=UTF-8\'\'{quote(download_name, safe="")}',
+                'Content-Disposition': f'attachment; filename="{fallback_name}"; filename*=UTF-8\'\'{quote(download_name, safe="")}',
             })
         except FormError as exc:
             self.form_error(exc)

@@ -82,7 +82,7 @@ class WebTests(unittest.TestCase):
         args = web.parse_form(*multipart('laporan baru.pdf', pdf_fixture()))
         pdf, name = web.convert_upload(*args, issue='Issue Web', journal='Journal Web')
         reader = PdfReader(io.BytesIO(pdf))
-        self.assertEqual(name, 'laporan baru_converted.pdf')
+        self.assertEqual(name, 'laporan baru_turnitin.pdf')
         self.assertEqual(len(reader.pages), 3)
         cover = ''.join(reader.pages[0].extract_text().split())
         self.assertIn('PenulisWeb', cover)
@@ -111,6 +111,7 @@ class WebTests(unittest.TestCase):
     def test_form_renders_with_escaped_errors(self):
         page = web.form_page('<script>bad()</script>').decode('utf-8')
         self.assertIn('&lt;script&gt;bad()&lt;/script&gt;', page)
+        self.assertIn('>Toyohashi University of Technology</textarea>', page)
         for field in ['author', 'description', 'file']:
             self.assertIn(f'name="{field}"', page)
 

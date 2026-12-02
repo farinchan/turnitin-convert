@@ -7,7 +7,8 @@ import sys
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import main
-from pypdf import PdfReader
+from pypdf import PdfReader, PdfWriter
+from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 from reportlab.pdfgen import canvas
 
 
@@ -39,6 +40,84 @@ def legacy_fixture(path, count=28):
 
 
 class LayoutTests(unittest.TestCase):
+    def test_reformats_converter_export_with_adjacent_header_and_footer_text(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'legacy.pdf'
+            legacy_fixture(source)
+            export = main.convert(source)
+            self.assertEqual(export.name, 'legacy_turnitin.pdf')
+            result = PdfReader(main.convert(export))
+            overview = result.pages[1].extract_text()
+            body = result.pages[-1]
+            self.assertEqual(len(result.pages), 6)
+            self.assertIn('8%  Overall Similarity', overview)
+            self.assertIn('source-1.example.org', result.pages[2].extract_text())
+            self.assertIn('source-28.example.org', result.pages[4].extract_text())
+            self.assertIn('Original manuscript words', body.extract_text())
+            self.assertEqual(body.extract_text().count('Page 6 of 6 - Integrity Submission'), 2)
+            self.assertEqual(len(body['/Annots']), 2)
+            for ref in body['/Annots']:
+                self.assertEqual(ref.get_object()['/Dest'][0], result.pages[2].indirect_reference)
+
+    def test_reformats_embedded_manuscript_and_rebuilds_marker_links(self):
+        buffer = io.BytesIO()
+        c = canvas.Canvas(buffer, pagesize=(612, 792))
+        pages = [
+            ['Page 1 of 4 - Cover Page', 'Author on original cover', 'Document Details',
+             'Submission ID', 'trn:oid:::12:987', 'Submission Date', 'Jan 1, 2026',
+             'Report Date', 'Jan 2, 2026', 'File Name', 'Embedded.pdf', 'File Size', '10 KB',
+             '1 Pages', '14 Words', '104 Characters'],
+            ['Page 2 of 4 - Integrity Overview', '12% Overall Similarity',
+             'Filtered from the Report', 'Bibliography', 'Top Sources', '12% Internet sources',
+             '0% Publications', '0% Submitted works (Student Papers)'],
+            ['Page 3 of 4 - Integrity Overview', 'Top Sources', '1 Internet', 'dynamic.example 12%',
+             'Page 3 of 4 - Integrity Overview'],
+            ['Page 4 of 4 - Integrity Submission', 'Old footer positioning'],
+        ]
+        for lines in pages:
+            for index, line in enumerate(lines):
+                c.drawString(36, 760 - index * 20, line)
+            c.showPage()
+        c.save()
+        fixture = PdfWriter(clone_from=PdfReader(buffer))
+        manuscript = fixture.pages[-1]
+        resources = manuscript['/Resources']
+        form = DecodedStreamObject()
+        form.update({NameObject('/Subtype'): NameObject('/Form'), NameObject('/Resources'): DictionaryObject({
+            NameObject('/Font'): resources.raw_get('/Font'),
+        }), NameObject('/BBox'): ArrayObject(map(NumberObject, (0, 0, 505, 718)))})
+        cap = b'q 4 605 m 4 601 7 598 11 598 c 15 598 18 601 18 605 c ' \
+              b'18 609 15 612 11 612 c 7 612 4 609 4 605 c f Q\n'
+        form.set_data(
+            b'q\nq BT /F1 12 Tf 1 0 0 1 60 608 Tm (Original embedded manuscript.) Tj ET Q\n'
+            b'q .91372549 .11764706 .38823529 rg 60 605 160 15 re f Q\n'
+            b'q .76078431 .094117647 .35686275 rg 11 598 4 14 re f Q\n'
+            + cap + cap + b'q BT /F1 8 Tf 1 0 0 1 11 601 Tm (1) Tj ET Q\nQ\n'
+        )
+        resources[NameObject('/XObject')] = DictionaryObject({NameObject('/Body'): fixture._add_object(form)})
+        content = DecodedStreamObject()
+        content.set_data(
+            b'q 1 0 0 1 52 36 cm 1 0 0 1 0 0 cm 1 0 0 1 0 0 cm 1 0 0 1 0 0 cm /Body Do Q\n'
+            + manuscript.get_contents().get_data()
+        )
+        manuscript.replace_contents(content)
+        with tempfile.TemporaryDirectory() as folder:
+            input_pdf = Path(folder) / 'embedded.pdf'
+            fixture.write(input_pdf)
+            result = PdfReader(main.convert(input_pdf))
+            self.assertEqual(len(result.pages), 4)
+            self.assertIn('Toyohashi University of Technology', result.pages[0].extract_text())
+            self.assertNotIn('Author on original cover', result.pages[0].extract_text())
+            self.assertIn('Bibliography', result.pages[1].extract_text())
+            self.assertIn('dynamic.example', result.pages[2].extract_text())
+            body = result.pages[3]
+            self.assertIn('Original embedded manuscript.', body.extract_text())
+            self.assertNotIn('Old footer positioning', body.extract_text())
+            self.assertEqual(len(body['/Annots']), 1)
+            link = body['/Annots'][0].get_object()
+            self.assertEqual(link['/Dest'][0], result.pages[2].indirect_reference)
+            self.assertAlmostEqual(float(link['/Rect'][0]), 7.481183, places=4)
+
     def test_lossless_compression_reduces_size_and_preserves_page_contents(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / 'source.pdf'

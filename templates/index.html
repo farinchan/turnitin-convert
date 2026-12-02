@@ -72,7 +72,7 @@
         const blob = await response.blob();
         const disposition = response.headers.get('Content-Disposition') || '';
         const encodedName = disposition.match(/filename\*=UTF-8''([^;]+)/i);
-        const filename = encodedName ? decodeURIComponent(encodedName[1]) : 'hasil_converted.pdf';
+        const filename = encodedName ? decodeURIComponent(encodedName[1]) : '$download_fallback';
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
