@@ -1,0 +1,22 @@
+syntax = "proto3";
+
+package pdfconverter.v1;
+
+service PdfConverter {
+  rpc ConvertSimilarity(ConvertSimilarityRequest) returns (PdfFile);
+  rpc ReplaceAiLogo(PdfFile) returns (PdfFile);
+}
+
+message PdfFile {
+  string filename = 1;
+  bytes pdf = 2;
+}
+
+message ConvertSimilarityRequest {
+  string filename = 1;
+  bytes pdf = 2;
+  string author = 3;
+  string description = 4;
+  string issue = 5;
+  string journal = 6;
+}

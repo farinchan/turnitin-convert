@@ -37,22 +37,23 @@ dikompresi dan aset identik (misalnya font/ikon) disimpan bersama. Teks tetap
 bisa dipilih, gambar tidak diturunkan resolusinya, dan highlight dipertahankan.
 Ukuran akhir tetap bergantung pada jumlah halaman dan gambar pada input.
 
-## Menjalankan web dengan Docker Compose
+## Menjalankan web dan gRPC dengan Docker Compose
 
 Pastikan Docker dengan Compose tersedia dan engine-nya sudah berjalan.
 Di folder project, jalankan:
 
 ```powershell
-docker compose up --build -d
+docker compose up -d --build
 ```
 
-Buka **http://localhost:8000**. Kedua menu konversi tersedia, termasuk
-semua font, ikon, dan logo. Python/dependency tidak perlu dipasang di host.
+Compose membangun satu image dan menjalankan layanan web serta gRPC dari
+image yang sama. Web tersedia di **http://localhost:8000** dan layanan gRPC
+di `127.0.0.1:50051`. Python dan dependensi sudah tersedia di image.
 
 ```powershell
 # Lihat status dan log.
 docker compose ps
-docker compose logs -f web
+docker compose logs -f web grpc
 
 # Hentikan aplikasi.
 docker compose down
@@ -62,13 +63,13 @@ Jika port 8000 sudah dipakai, tentukan port lain melalui environment:
 
 ```powershell
 $env:WEB_PORT = "8080"
-docker compose up --build -d
+docker compose up -d --build
 ```
 
 Kemudian buka **http://localhost:8080**. Konfigurasi default membuka port
 hanya di komputer lokal. PDF input/hasil tidak dimasukkan ke image;
 upload dan hasil sementara berada di `/tmp` container dan tidak disimpan
-sebagai arsip permanen. Semua hasil diunduh melalui browser.
+sebagai arsip permanen.
 Setelah mengubah kode atau aset, jalankan kembali perintah dengan `--build`.
 
 Referensi konfigurasi: [Docker Compose services](https://docs.docker.com/reference/compose-file/services/).
@@ -104,7 +105,7 @@ Halaman ini tidak memerlukan author atau description. Mendukung logo raster
 Turnitin pada laporan seperti contoh `cek ai (1).pdf`.
 
 Versi web memakai dependency konverter yang sama, tanpa paket web tambahan.
-Pertahankan `web.py` dan folder `templates/` di sebelah `main.py`.
+Pertahankan `web.py`, `conversion.py`, dan folder `templates/` di sebelah `main.py`.
 Untuk fitur ganti logo, sertakan juga `replace_pdf_logo.py` dan
 `logo-ithenticate.svg` di folder aplikasi.
 Upload maksimal 50 MB, waktu konversi maksimal 5 menit, dan maksimal dua
@@ -118,6 +119,57 @@ python web.py --port 8080
 
 Server bawaan ini untuk pemakaian lokal. Untuk menyediakan layanan publik,
 gunakan hosting/server aplikasi dengan pengaturan akses yang sesuai.
+
+## Mengakses konverter lewat gRPC
+
+Layanan gRPC langsung berjalan bersama web setelah `docker compose up -d --build`.
+Gunakan alamat `127.0.0.1:50051` dari host atau `grpc:50051` dari backend di
+jaringan Compose yang sama. Ubah `GRPC_PORT` untuk memilih port host lain.
+Layanan memakai gRPC tanpa TLS pada jaringan internal, dengan port host
+terikat ke loopback.
+
+Kontrak API ada di [`proto/pdf_converter.proto`](proto/pdf_converter.proto).
+Generate stub dari file ini sesuai bahasa backend. Untuk Python, jalankan dari
+folder proyek. Docker menjalankan langkah ini otomatis ketika membangun image.
+
+```powershell
+python -m pip install -r requirements-grpc.txt
+python -m grpc_tools.protoc -I proto --python_out=. --grpc_python_out=. proto/pdf_converter.proto
+```
+
+Untuk menjalankan layanan secara lokal, gunakan `python grpc_server.py`.
+Contoh pemanggilan dari backend Python berikut menggunakan stub hasil generate.
+
+```python
+from pathlib import Path
+
+import grpc
+from pdf_converter_pb2 import ConvertSimilarityRequest
+from pdf_converter_pb2_grpc import PdfConverterStub
+
+source = Path("laporan.pdf")
+with grpc.insecure_channel("127.0.0.1:50051", options=(
+    ("grpc.max_send_message_length", 51 * 1024 * 1024),
+    ("grpc.max_receive_message_length", 101 * 1024 * 1024),
+)) as channel:
+    response = PdfConverterStub(channel).ConvertSimilarity(
+        ConvertSimilarityRequest(filename=source.name, pdf=source.read_bytes()),
+        timeout=300,
+    )
+Path(response.filename).write_bytes(response.pdf)
+```
+
+- `ConvertSimilarity` menerima `filename`, `pdf`, serta `author`, `description`,
+  `issue`, dan `journal` yang opsional. Hasilnya bernama `nama_input_turnitin.pdf`.
+- `ReplaceAiLogo` menerima `PdfFile` dengan `filename` dan `pdf`. Hasilnya
+  bernama `nama_input_ithenticate.pdf`.
+- Kedua operasi mengembalikan `PdfFile` dengan data PDF biner. Batas PDF input
+  50 MiB dan hasil 100 MiB. Layanan menjalankan maksimal dua konversi sekaligus.
+  Input tidak valid menghasilkan `INVALID_ARGUMENT`, batas ukuran atau
+  kapasitas menghasilkan `RESOURCE_EXHAUSTED`, dan batas waktu menghasilkan
+  `DEADLINE_EXCEEDED`. Atur batas pesan dan deadline di sisi client.
+
+Panduan pembuatan stub untuk Python tersedia di [dokumentasi gRPC](https://grpc.io/docs/languages/python/basics/).
 
 ## Opsi konversi melalui terminal
 

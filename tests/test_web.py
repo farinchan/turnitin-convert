@@ -27,6 +27,17 @@ def pdf_fixture():
     return data.getvalue()
 
 
+def ai_pdf_fixture():
+    data = io.BytesIO()
+    c = canvas.Canvas(data, pagesize=(612, 792))
+    c.drawImage(str(web.ROOT / 'logo.jpg'), 36, 751.5, width=55, height=16.5)
+    c.drawImage(str(web.ROOT / 'logo.jpg'), 36, 27.5, width=55, height=16.5)
+    c.drawString(36, 700, '55% detected as AI - original content')
+    c.showPage()
+    c.save()
+    return data.getvalue()
+
+
 def multipart(filename, data, author='Penulis Web', description='Deskripsi uji', issue='', journal=''):
     boundary = '----PDFConverterTestBoundary'
     parts = []
@@ -52,15 +63,9 @@ class WebTests(unittest.TestCase):
         self.assertIn('href="/ganti-logo"', web.form_page().decode('utf-8'))
 
     def test_logo_upload_preserves_content_and_replaces_image_resource(self):
-        data = io.BytesIO()
-        c = canvas.Canvas(data, pagesize=(612, 792))
-        c.drawImage(str(web.ROOT / 'logo.jpg'), 36, 751.5, width=55, height=16.5)
-        c.drawImage(str(web.ROOT / 'logo.jpg'), 36, 27.5, width=55, height=16.5)
-        c.drawString(36, 700, '55% detected as AI - original content')
-        c.showPage()
-        c.save()
-        original = PdfReader(io.BytesIO(data.getvalue()))
-        result, name = web.replace_logo_upload('cek ai.pdf', data.getvalue())
+        data = ai_pdf_fixture()
+        original = PdfReader(io.BytesIO(data))
+        result, name = web.replace_logo_upload('cek ai.pdf', data)
         updated = PdfReader(io.BytesIO(result))
         self.assertEqual(name, 'cek ai_ithenticate.pdf')
         self.assertEqual(len(updated.pages), 1)
