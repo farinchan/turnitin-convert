@@ -89,10 +89,11 @@ class LayoutTests(unittest.TestCase):
         cap = b'q 4 605 m 4 601 7 598 11 598 c 15 598 18 601 18 605 c ' \
               b'18 609 15 612 11 612 c 7 612 4 609 4 605 c f Q\n'
         form.set_data(
-            b'q\nq BT /F1 12 Tf 1 0 0 1 60 608 Tm (Original embedded manuscript.) Tj ET Q\n'
+            b'q\nq Q\nq BT /F1 12 Tf 1 0 0 1 60 608 Tm (Original embedded manuscript.) Tj ET Q\n'
+            b'q BT /F1 12 Tf 1 0 0 1 60 580 Tm (2) Tj ET Q\n'
             b'q .91372549 .11764706 .38823529 rg 60 605 160 15 re f Q\n'
             b'q .76078431 .094117647 .35686275 rg 11 598 4 14 re f Q\n'
-            + cap + cap + b'q BT /F1 8 Tf 1 0 0 1 11 601 Tm (1) Tj ET Q\nQ\n'
+            + cap + cap + b'q BT 1 1 1 rg /F1 8 Tf 1 0 0 1 11 601 Tm (1) Tj ET Q\nQ\n'
         )
         resources[NameObject('/XObject')] = DictionaryObject({NameObject('/Body'): fixture._add_object(form)})
         content = DecodedStreamObject()
@@ -112,6 +113,7 @@ class LayoutTests(unittest.TestCase):
             self.assertIn('dynamic.example', result.pages[2].extract_text())
             body = result.pages[3]
             self.assertIn('Original embedded manuscript.', body.extract_text())
+            self.assertIn('2', body.extract_text().splitlines())
             self.assertNotIn('Old footer positioning', body.extract_text())
             self.assertEqual(len(body['/Annots']), 1)
             link = body['/Annots'][0].get_object()
