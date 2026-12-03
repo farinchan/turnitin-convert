@@ -614,8 +614,8 @@ def prepare_formatted_manuscript(source, document):
         offset += scale * float(matrix[5])
         scale *= float(matrix[3])
 
-    # The first inner group holds the manuscript. Subsequent groups hold
-    # highlights and margin badges. The badge digits are literal PDF strings.
+    # A manuscript can contain several independent text groups. The export's
+    # margin badges use white text drawn after a filled connector and two caps.
     body = ContentStream(form, document)
     ops = body.operations
     groups = list(graphics_groups(ops, group_depth=1))
@@ -623,15 +623,19 @@ def prepare_formatted_manuscript(source, document):
         raise ValueError('Struktur naskah tertanam tidak didukung.')
     markers, removed = [], set()
     for index, (start, stop) in enumerate(groups[1:], 1):
-        digits = [args[0] for args, op in ops[start:stop] if op == b'Tj']
-        if not digits:
+        group = ops[start:stop]
+        if index < 4 or not any(op == b'rg' and tuple(args) == (1, 1, 1) for args, op in group):
             continue
-        if len(digits) != 1 or not re.fullmatch(r'\d+', str(digits[0])) or index < 4:
-            raise ValueError('Nomor penanda naskah tertanam tidak dikenali.')
         parts = groups[index-3:index]
         shapes = [ops[a:b] for a, b in parts]
+        if ([sum(op == b'c' for _, op in shape) for shape in shapes] != [0, 4, 4]
+                or not all(any(op in (b'f', b'f*') for _, op in shape) for shape in shapes)):
+            continue
+        digits = [args[0] for args, op in group if op == b'Tj']
+        if len(digits) != 1 or not re.fullmatch(r'\d+', str(digits[0])):
+            raise ValueError('Nomor penanda naskah tertanam tidak dikenali.')
         anchors = [float(args[1]) for args, op in shapes[1] if op == b'm']
-        if len(anchors) != 1 or [sum(op == b'c' for _, op in shape) for shape in shapes] != [0, 4, 4]:
+        if len(anchors) != 1:
             raise ValueError('Bentuk penanda naskah tertanam tidak dikenali.')
         markers.append(make_match_indicator(int(digits[0]), anchors[0] * scale + offset))
         removed.update(range(index - 3, index + 1))
@@ -641,25 +645,30 @@ def prepare_formatted_manuscript(source, document):
             (.231, .510, .965): 1, (.114, .306, .847): 1,
             (.063, .725, .506): 2, (.016, .471, .341): 2,
             (.545, .361, .965): 3, (.427, .157, .851): 3}
-    if '/Resources' not in form:
-        raise ValueError('Resource naskah tertanam tidak ditemukan.')
-    paint = highlight_state(form['/Resources'])
-    updated = ops[:groups[0][1]]
-    for index, (start, stop) in enumerate(groups[1:], 1):
-        if index in removed:
-            continue
-        group = ops[start:stop]
-        palette = next((hues.get(tuple(round(float(v), 3) for v in args))
-                        for args, op in group if op == b'rg'), None)
-        for args, op in group:
-            if palette is not None and op == b'rg':
-                args = [FloatObject(v) for v in SOURCE_COLORS[palette][1]]
-            if palette is not None and op == b'gs':
-                args = [paint]
-            updated.append((args, op))
-    updated.append(ops[-1])
-    body.operations = updated
-    form.set_data(body.get_data())
+    if markers:
+        if '/Resources' not in form:
+            raise ValueError('Resource naskah tertanam tidak ditemukan.')
+        paint = highlight_state(form['/Resources'])
+        for index in range(len(groups) - 1, 0, -1):
+            start, stop = groups[index]
+            if index in removed:
+                del ops[start:stop]
+                continue
+            group = ops[start:stop]
+            path = [op for _, op in group if op in (b'm', b'l', b'c', b'h', b're', b'f', b'f*')]
+            if path not in ([b'm', b'l', b'l', b'l', b'h', b'f'], [b're', b'f']):
+                continue
+            palette = next((hues.get(tuple(round(float(v), 3) for v in args))
+                            for args, op in group if op == b'rg'), None)
+            if palette is not None:
+                for position in range(start, stop):
+                    _, op = ops[position]
+                    if op == b'rg':
+                        ops[position] = ([FloatObject(v) for v in SOURCE_COLORS[palette][1]], op)
+                    elif op == b'gs':
+                        ops[position] = ([paint], op)
+        body.operations = ops
+        form.set_data(body.get_data())
     stream.operations = placement
     source[NameObject('/Contents')] = stream
     source[NameObject('/Resources')] = DictionaryObject({NameObject('/XObject'): DictionaryObject({
