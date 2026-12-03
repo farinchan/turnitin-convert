@@ -1,0 +1,19 @@
+# Only runtime dependencies and application files enter the build context.
+**
+!Dockerfile
+!requirements.txt
+!requirements-grpc.txt
+!main.py
+!web.py
+!conversion.py
+!grpc_server.py
+!proto/
+!proto/pdf_converter.proto
+!replace_pdf_logo.py
+!logo.jpg
+!logo-turnitin.svg
+!logo-ithenticate.svg
+!assets/
+!assets/**
+!templates/
+!templates/**

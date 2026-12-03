@@ -39,3 +39,6 @@ htmlcov/
 .DS_Store
 Thumbs.db
 Desktop.ini
+# Python bindings generated from proto/pdf_converter.proto
+/pdf_converter_pb2.py
+/pdf_converter_pb2_grpc.py

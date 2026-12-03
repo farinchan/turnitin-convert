@@ -4,32 +4,23 @@ import argparse
 import html
 import json
 import logging
-import os
-import subprocess
-import sys
-import tempfile
 import threading
 from email import policy
 from email.parser import BytesParser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from string import Template
 from urllib.parse import quote, urlsplit
 
-ROOT = Path(__file__).resolve().parent
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+from conversion import (MAX_CONCURRENT_CONVERSIONS, MAX_UPLOAD_BYTES, ROOT,
+                        ConversionError as FormError, convert_upload, replace_logo_upload, validate_upload)
+
 MAX_REQUEST_BYTES = MAX_UPLOAD_BYTES + 64 * 1024
-CONVERSION_TIMEOUT = 300
-CONVERSION_SLOTS = threading.BoundedSemaphore(2)
+CONVERSION_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_CONVERSIONS)
+TURNITIN_FALLBACK = 'hasil_turnitin.pdf'
+ITHENTICATE_FALLBACK = 'hasil_ithenticate.pdf'
 
 
-class FormError(ValueError):
-    def __init__(self, message, status=400):
-        super().__init__(message)
-        self.status = status
-
-
-def parse_form(content_type, body):
+def parse_form(content_type, body, include_context=False):
     if not content_type or not content_type.lower().startswith('multipart/form-data;'):
         raise FormError('Kirim file PDF melalui form upload.')
     try:
@@ -51,56 +42,35 @@ def parse_form(content_type, body):
             if upload is not None:
                 raise FormError('Upload satu file PDF saja.')
             upload = (part.get_filename() or '', payload)
-        elif name in ('author', 'description'):
+        elif name in ('author', 'description', 'issue', 'journal'):
             if name in fields:
                 raise FormError('Data form tidak valid.')
             try:
-                fields[name] = payload.decode('utf-8').strip()
+                fields[name] = payload.decode('utf-8')
             except UnicodeDecodeError as exc:
                 raise FormError('Teks author atau description tidak valid.') from exc
-    if not upload or not upload[0] or not upload[1]:
+    if not upload:
         raise FormError('Pilih file PDF terlebih dahulu.')
-    filename = upload[0].replace('\\', '/').rsplit('/', 1)[-1]
-    if not filename.lower().endswith('.pdf') or b'%PDF-' not in upload[1][:1024]:
-        raise FormError('File yang diunggah harus berupa PDF.')
-    if len(upload[1]) > MAX_UPLOAD_BYTES:
-        raise FormError('Ukuran file maksimal 50 MB.', 413)
-    if len(fields.get('author', '')) > 150 or len(fields.get('description', '')) > 1000:
-        raise FormError('Author maksimal 150 karakter dan description maksimal 1.000 karakter.')
-    if any('\x00' in value for value in fields.values()):
-        raise FormError('Teks author atau description tidak valid.')
-    return filename, upload[1], fields.get('author', ''), fields.get('description', '')
+    result = validate_upload(*upload, **fields)
+    return result if include_context else result[:4]
 
 
-def convert_upload(filename, data, author='', description=''):
-    # Each request gets its own files and Python process. PDF/font state cannot
-    # leak across simultaneous conversions, and temporary uploads are removed.
-    with tempfile.TemporaryDirectory(prefix='pdf-converter-web-') as directory:
-        input_path = Path(directory) / 'input.pdf'
-        output_path = Path(directory) / 'output.pdf'
-        input_path.write_bytes(data)
-        command = [sys.executable, str(ROOT / 'main.py'), str(input_path), str(output_path)]
-        if author:
-            command.extend(['--author', author])
-        if description:
-            command.extend(['--description', description])
-        try:
-            result = subprocess.run(command, cwd=ROOT, capture_output=True, text=True,
-                                    encoding='utf-8', errors='replace', timeout=CONVERSION_TIMEOUT,
-                                    env={**os.environ, 'PYTHONIOENCODING': 'utf-8'})
-        except subprocess.TimeoutExpired as exc:
-            raise FormError('Konversi melewati batas 5 menit. Coba file yang lebih kecil.', 504) from exc
-        if result.returncode or not output_path.is_file():
-            logging.error('PDF conversion failed: %s', result.stderr.strip())
-            detail = next((line.removeprefix('Gagal:').strip()
-                           for line in reversed(result.stderr.splitlines()) if line.startswith('Gagal:')), '')
-            raise FormError(detail or 'Konversi gagal. Pastikan PDF merupakan laporan iThenticate yang didukung.', 422)
-        return output_path.read_bytes(), f'{Path(filename).stem}_converted.pdf'
-
-
-def form_page(error=''):
+def form_page(error='', mode='similarity'):
+    is_logo = mode == 'logo'
     template = Template((ROOT / 'templates' / 'index.html').read_text(encoding='utf-8'))
-    return template.substitute(error=html.escape(error)).encode('utf-8')
+    return template.substitute(
+        error=html.escape(error),
+        title='Turnitin AI to iThenticate AI' if is_logo else 'PDF Converter',
+        intro=('Upload PDF cek AI untuk mengganti logo header dan footer menjadi iThenticate.'
+               if is_logo else 'Upload laporan similarity, lalu unduh hasil konversinya.'),
+        action='/replace-logo' if is_logo else '/convert',
+        download_fallback=ITHENTICATE_FALLBACK if is_logo else TURNITIN_FALLBACK,
+        author_fields='' if is_logo else (ROOT / 'templates' / 'author_fields.html').read_text(encoding='utf-8'),
+        button='Ganti logo dan unduh' if is_logo else 'Konversi dan unduh',
+        processing='Sedang mengganti logo PDF. Mohon tunggu.' if is_logo else 'Sedang mengonversi PDF. Mohon tunggu.',
+        similarity_current='' if is_logo else 'aria-current="page"',
+        logo_current='aria-current="page"' if is_logo else '',
+    ).encode('utf-8')
 
 
 class RequestHandler(BaseHTTPRequestHandler):
@@ -124,16 +94,19 @@ class RequestHandler(BaseHTTPRequestHandler):
         if 'application/json' in self.headers.get('Accept', ''):
             self.reply(error.status, json.dumps({'error': str(error)}).encode('utf-8'), 'application/json; charset=utf-8')
         else:
-            self.reply(error.status, form_page(str(error)), 'text/html; charset=utf-8')
+            mode = 'logo' if urlsplit(self.path).path.rstrip('/') == '/replace-logo' else 'similarity'
+            self.reply(error.status, form_page(str(error), mode), 'text/html; charset=utf-8')
 
     def do_GET(self):
-        if urlsplit(self.path).path == '/':
-            self.reply(200, form_page(), 'text/html; charset=utf-8')
+        path = urlsplit(self.path).path.rstrip('/') or '/'
+        if path in ('/', '/ganti-logo'):
+            self.reply(200, form_page(mode='logo' if path == '/ganti-logo' else 'similarity'), 'text/html; charset=utf-8')
         else:
             self.reply(404, b'Halaman tidak ditemukan.', 'text/plain; charset=utf-8')
 
     def do_POST(self):
-        if urlsplit(self.path).path != '/convert':
+        path = urlsplit(self.path).path.rstrip('/')
+        if path not in ('/convert', '/replace-logo'):
             self.reply(404, b'Halaman tidak ditemukan.', 'text/plain; charset=utf-8')
             return
         acquired = False
@@ -153,10 +126,15 @@ class RequestHandler(BaseHTTPRequestHandler):
             body = self.rfile.read(length)
             if len(body) != length:
                 raise FormError('Upload tidak lengkap. Coba lagi.')
-            filename, data, author, description = parse_form(self.headers.get('Content-Type'), body)
-            pdf, download_name = convert_upload(filename, data, author, description)
+            filename, data, author, description, issue, journal = parse_form(self.headers.get('Content-Type'), body, include_context=True)
+            if path == '/replace-logo':
+                pdf, download_name = replace_logo_upload(filename, data)
+                fallback_name = ITHENTICATE_FALLBACK
+            else:
+                pdf, download_name = convert_upload(filename, data, author, description, issue, journal)
+                fallback_name = TURNITIN_FALLBACK
             self.reply(200, pdf, 'application/pdf', {
-                'Content-Disposition': f'attachment; filename="converted.pdf"; filename*=UTF-8\'\'{quote(download_name, safe="")}',
+                'Content-Disposition': f'attachment; filename="{fallback_name}"; filename*=UTF-8\'\'{quote(download_name, safe="")}',
             })
         except FormError as exc:
             self.form_error(exc)
