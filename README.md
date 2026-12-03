@@ -125,8 +125,18 @@ gunakan hosting/server aplikasi dengan pengaturan akses yang sesuai.
 Layanan gRPC langsung berjalan bersama web setelah `docker compose up -d --build`.
 Gunakan alamat `127.0.0.1:50051` dari host atau `grpc:50051` dari backend di
 jaringan Compose yang sama. Ubah `GRPC_PORT` untuk memilih port host lain.
-Layanan memakai gRPC tanpa TLS pada jaringan internal, dengan port host
-terikat ke loopback.
+
+Untuk akses langsung lewat IP host, tambahkan pengaturan berikut ke `.env`
+di sebelah `compose.yaml`.
+
+```dotenv
+GRPC_BIND_IP=0.0.0.0
+```
+
+Jalankan `docker compose up -d --build`, lalu gunakan `<IP_HOST>:50051`
+dari backend. Untuk menerima koneksi dari semua alamat IPv4, izinkan inbound
+TCP `50051` dari `0.0.0.0/0` di firewall host atau VPS. Mode ini memakai
+gRPC tanpa TLS dan autentikasi.
 
 Kontrak API ada di [`proto/pdf_converter.proto`](proto/pdf_converter.proto).
 Generate stub dari file ini sesuai bahasa backend. Untuk Python, jalankan dari
