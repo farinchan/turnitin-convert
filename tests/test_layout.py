@@ -8,7 +8,7 @@ import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import main
 from pypdf import PdfReader, PdfWriter
-from pypdf.generic import ArrayObject, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
+from pypdf.generic import ArrayObject, ContentStream, DecodedStreamObject, DictionaryObject, NameObject, NumberObject
 from reportlab.pdfgen import canvas
 
 
@@ -93,7 +93,8 @@ class LayoutTests(unittest.TestCase):
             b'q BT /F1 12 Tf 1 0 0 1 60 580 Tm (2) Tj ET Q\n'
             b'q .91372549 .11764706 .38823529 rg 60 605 160 15 re f Q\n'
             b'q .76078431 .094117647 .35686275 rg 11 598 4 14 re f Q\n'
-            + cap + cap + b'q BT 1 1 1 rg /F1 8 Tf 1 0 0 1 11 601 Tm (1) Tj ET Q\nQ\n'
+            + cap + cap + b'q BT 1 1 1 rg /F1 8 Tf 1 0 0 1 11 601 Tm (1) Tj ET Q\n'
+            b'0 0 1 rg 60 580 160 .8 re f*\nQ\n'
         )
         resources[NameObject('/XObject')] = DictionaryObject({NameObject('/Body'): fixture._add_object(form)})
         content = DecodedStreamObject()
@@ -119,6 +120,10 @@ class LayoutTests(unittest.TestCase):
             link = body['/Annots'][0].get_object()
             self.assertEqual(link['/Dest'][0], result.pages[2].indirect_reference)
             self.assertAlmostEqual(float(link['/Rect'][0]), 7.481183, places=4)
+            embedded = body['/Resources']['/XObject']['/Body']
+            self.assertEqual(ContentStream(embedded, result).operations[-4:], [
+                ([0, 0, 1], b'rg'), ([60, 580, 160, .8], b're'), ([], b'f*'), ([], b'Q'),
+            ])
 
     def test_lossless_compression_reduces_size_and_preserves_page_contents(self):
         with tempfile.TemporaryDirectory() as folder:

@@ -619,7 +619,9 @@ def prepare_formatted_manuscript(source, document):
     body = ContentStream(form, document)
     ops = body.operations
     groups = list(graphics_groups(ops, group_depth=1))
-    if not groups or groups[-1][1] != len(ops) - 1 or groups[0][0] != 1 or ops[-1][1] != b'Q':
+    # The outer graphics state can also contain drawing operations directly,
+    # such as table rules and underlines between or after the nested groups.
+    if not groups or list(graphics_groups(ops)) != [(0, len(ops))]:
         raise ValueError('Struktur naskah tertanam tidak didukung.')
     markers, removed = [], set()
     for index, (start, stop) in enumerate(groups[1:], 1):
