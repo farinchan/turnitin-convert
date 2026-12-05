@@ -456,13 +456,7 @@ def overview(c, report):
     summary_top = 111.5
     for i, title in enumerate(exclusions):
         baseline = 129.5 + i * 14
-        c.setFillColor(HexColor('#191919'))
-        p = c.beginPath()
-        p.moveTo(39, HEIGHT - baseline + 4)
-        p.lineTo(41.5, HEIGHT - baseline + 2)
-        p.lineTo(39, HEIGHT - baseline)
-        p.close()
-        c.drawPath(p, fill=1, stroke=0)
+        reference_icon(c, 'filter', 39, baseline - 4, 2, 3)
         label(c, 48, baseline, title, 7)
     if exclusions:
         separator_top = baseline + 19

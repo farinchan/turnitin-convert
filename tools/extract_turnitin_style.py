@@ -72,7 +72,8 @@ def main():
     reader = PdfReader(REFERENCE)
     folder = ROOT / 'assets' / 'reference-icons';folder.mkdir(exist_ok=True)
     icon_names = [(0, 'Image-7098480789', 'institution'), (0, 'Image-2000805986', 'journal'),
-                  (0, 'Image-7572533686', 'issue'), (2, 'Image-4824990222', 'internet'),
+                  (0, 'Image-7572533686', 'issue'), (1, 'Image-8450180107', 'filter'),
+                  (2, 'Image-4824990222', 'internet'),
                   (2, 'Image-578830786', 'publication'), (2, 'Image-6235467693', 'student')]
     for page, key, name in icon_names:
         item = next(im for im in reader.pages[page].images if im.name.rsplit('.', 1)[0] == key)

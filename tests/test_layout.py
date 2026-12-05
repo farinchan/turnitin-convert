@@ -249,6 +249,13 @@ class LayoutTests(unittest.TestCase):
             report['exclusions']=filters
             page=main.make_page(2,3,'Integrity Overview',report,Path(main.__file__).with_name('logo-turnitin.svg'),lambda c:main.overview(c,report))
             self.assertEqual('Filtered from the Report' in page.extract_text(),bool(filters))
+            filter_icons = {key for key, ref in page['/Resources']['/XObject'].items()
+                            if (ref.get_object().get('/Width'), ref.get_object().get('/Height')) == (16, 24)}
+            operations = page.get_contents().operations
+            placements = [operations[index - 1][0] for index, (args, op) in enumerate(operations)
+                          if op == b'Do' and args[0] in filter_icons]
+            self.assertEqual(placements, [[2, 0, 0, 3, 39, 663.5 - 14 * index]
+                                          for index in range(len(filters))])
             coords=[]
             def visit(text,cm,tm,font,size):
                 if text.strip()=='Top Sources':coords.append(main.HEIGHT-tm[5])
