@@ -1,5 +1,25 @@
 [
   {
+    "name": "lexend-deca-medium",
+    "file": "fonts/LexendDeca-Medium.ttf",
+    "group": "heading"
+  },
+  {
+    "name": "lexend-deca-semibold",
+    "file": "fonts/LexendDeca-SemiBold.ttf",
+    "group": "display"
+  },
+  {
+    "name": "noto-sans-semibold",
+    "file": "fonts/NotoSans-SemiBold.ttf",
+    "group": "bold"
+  },
+  {
+    "name": "noto-sans-kr-hangul",
+    "file": "fonts/NotoSansKR-Hangul.ttf",
+    "group": "fallback"
+  },
+  {
     "name": "uts-regular-0",
     "file": "fonts/uts-regular-0.ttf",
     "group": "regular",

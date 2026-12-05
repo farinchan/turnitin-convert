@@ -2,6 +2,7 @@
 
 import logging
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -11,12 +12,25 @@ ROOT = Path(__file__).resolve().parent
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 CONVERSION_TIMEOUT = 300
 MAX_CONCURRENT_CONVERSIONS = 2
+DOCUMENT_EXTENSION = re.compile(r'\.(?:pdf|docx?|txt|rtf|odt)$', re.I)
+TRAILING_GZ = re.compile(r'(?:_Gz)+(?=(?:_Report)?$)', re.I)
 
 
 class ConversionError(ValueError):
     def __init__(self, message, status=400):
         super().__init__(message)
         self.status = status
+
+
+def clean_report_name(name):
+    extension = DOCUMENT_EXTENSION.search(name)
+    suffix = extension[0] if extension else ''
+    return TRAILING_GZ.sub('', name.removesuffix(suffix)) + suffix
+
+
+def similarity_output_name(filename):
+    stem = TRAILING_GZ.sub('', Path(filename).stem)
+    return f'{stem}_turnitin.pdf'
 
 
 def validate_upload(filename, data, author='', description='', issue='', journal=''):
@@ -64,7 +78,7 @@ def convert_upload(filename, data, author='', description='', issue='', journal=
                 command.append(f'--{flag}={value}')
         pdf = run_pdf_command(command, output_path,
                               'Konversi gagal. Pastikan PDF merupakan laporan similarity yang didukung.', timeout)
-        return pdf, f'{Path(filename).stem}_turnitin.pdf'
+        return pdf, similarity_output_name(filename)
 
 
 def replace_logo_upload(filename, data, *, timeout=CONVERSION_TIMEOUT):

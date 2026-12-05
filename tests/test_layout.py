@@ -42,7 +42,7 @@ def legacy_fixture(path, count=28):
 class LayoutTests(unittest.TestCase):
     def test_reformats_converter_export_with_adjacent_header_and_footer_text(self):
         with tempfile.TemporaryDirectory() as folder:
-            source = Path(folder) / 'legacy.pdf'
+            source = Path(folder) / 'legacy_Gz.pdf'
             legacy_fixture(source)
             export = main.convert(source)
             self.assertEqual(export.name, 'legacy_turnitin.pdf')
@@ -50,7 +50,7 @@ class LayoutTests(unittest.TestCase):
             overview = result.pages[1].extract_text()
             body = result.pages[-1]
             self.assertEqual(len(result.pages), 6)
-            self.assertIn('8%  Overall Similarity', overview)
+            self.assertRegex(overview, r'8%\s+Overall Similarity')
             self.assertIn('source-1.example.org', result.pages[2].extract_text())
             self.assertIn('source-28.example.org', result.pages[4].extract_text())
             self.assertIn('Original manuscript words', body.extract_text())
@@ -63,9 +63,9 @@ class LayoutTests(unittest.TestCase):
         buffer = io.BytesIO()
         c = canvas.Canvas(buffer, pagesize=(612, 792))
         pages = [
-            ['Page 1 of 4 - Cover Page', 'Author on original cover', 'Document Details',
+            ['Page 1 of 4 - Cover Page', 'Document Details',
              'Submission ID', 'trn:oid:::12:987', 'Submission Date', 'Jan 1, 2026',
-             'Report Date', 'Jan 2, 2026', 'File Name', 'Embedded.pdf', 'File Size', '10 KB',
+             'Report Date', 'Jan 2, 2026', 'File Name', 'Embedded_Gz.pdf', 'File Size', '10 KB',
              '1 Pages', '14 Words', '104 Characters'],
             ['Page 2 of 4 - Integrity Overview', '12% Overall Similarity',
              'Filtered from the Report', 'Bibliography', 'Top Sources', '12% Internet sources',
@@ -75,6 +75,14 @@ class LayoutTests(unittest.TestCase):
             ['Page 4 of 4 - Integrity Submission', 'Old footer positioning'],
         ]
         for lines in pages:
+            if lines is pages[0]:
+                c.setFont('Helvetica', 15)
+                c.drawString(36, 432, 'Author on original cover')
+                c.setFont('Helvetica', 14)
+                c.drawString(36, 405, 'Original display title_Gz')
+                c.setFont('Helvetica', 8)
+                c.drawString(52, 384, 'Original description')
+                c.setFont('Helvetica', 12)
             for index, line in enumerate(lines):
                 c.drawString(36, 760 - index * 20, line)
             c.showPage()
@@ -108,8 +116,12 @@ class LayoutTests(unittest.TestCase):
             fixture.write(input_pdf)
             result = PdfReader(main.convert(input_pdf))
             self.assertEqual(len(result.pages), 4)
-            self.assertIn('Toyohashi University of Technology', result.pages[0].extract_text())
-            self.assertNotIn('Author on original cover', result.pages[0].extract_text())
+            cover_text = result.pages[0].extract_text()
+            for text in ('Original display title', 'Konsorsium Turnitin Relawan Jurnal Indonesia', 'Embedded.pdf'):
+                self.assertIn(text, cover_text)
+            self.assertNotIn('Author on original cover', cover_text)
+            self.assertNotIn('Original description', cover_text)
+            self.assertNotIn('_Gz', cover_text)
             self.assertIn('Bibliography', result.pages[1].extract_text())
             self.assertIn('dynamic.example', result.pages[2].extract_text())
             body = result.pages[3]
@@ -124,6 +136,30 @@ class LayoutTests(unittest.TestCase):
             self.assertEqual(ContentStream(embedded, result).operations[-4:], [
                 ([0, 0, 1], b'rg'), ([60, 580, 160, .8], b're'), ([], b'f*'), ([], b'Q'),
             ])
+
+    def test_cover_compacts_optional_rows(self):
+        main.load_assets()
+        report = {'title': 'Report Title', 'report_id': 'oid:1:2', 'submitted': 'Jan 1, 2026',
+                  'reported': 'Jan 2, 2026', 'file_size': '1 KB', 'pages': '1 Pages',
+                  'words': '10 Words', 'characters': '50 Characters', 'author': '  ', 'description': '  '}
+        for issue, journal, expected in (
+            ('', ' ', {'Report Title': 386}),
+            ('Issue QA', '', {'Report Title': 370, 'Issue QA': 390}),
+            (' ', 'Journal QA', {'Report Title': 370, 'Journal QA': 390}),
+            ('Issue QA', 'Journal QA', {'Report Title': 354, 'Issue QA': 374, 'Journal QA': 390}),
+        ):
+            with self.subTest(issue=issue, journal=journal):
+                report.update(issue=issue, journal=journal)
+                page = main.make_page(1, 1, 'Cover Page', report, main.DEFAULT_LOGO,
+                                      lambda canvas: main.cover(canvas, report))
+                positions = {}
+
+                def visit(text, _cm, tm, _font, _size):
+                    if text.strip() and 300 <= main.HEIGHT - tm[5] <= 406:
+                        positions[text.strip()] = main.HEIGHT - tm[5]
+
+                page.extract_text(visitor_text=visit)
+                self.assertEqual(positions, {**expected, main.DEFAULT_DESCRIPTION: 406})
 
     def test_lossless_compression_reduces_size_and_preserves_page_contents(self):
         with tempfile.TemporaryDirectory() as folder:

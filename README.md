@@ -20,6 +20,8 @@ python main.py nama_filenya.pdf
 Hasil otomatis berada di folder input: `nama_filenya_turnitin.pdf`.
 Jika sudah ada, nama hasil berikutnya menjadi `nama_filenya_turnitin_2.pdf`,
 kemudian `_3.pdf`, dan seterusnya. Input tidak diubah.
+Akhiran `_Gz` dihapus dari judul sampul, kolom File Name, dan nama hasil
+otomatis. Untuk ekspor `nama_Gz_Report.pdf`, hasilnya `nama_Report_turnitin.pdf`.
 
 Untuk path dengan spasi:
 
@@ -83,15 +85,20 @@ python web.py
 Buka **http://127.0.0.1:8000**. Isi author dan description bila diperlukan,
 pilih PDF, lalu klik **Konversi dan unduh**. Hasil diunduh dengan nama
 `nama_input_turnitin.pdf`; metadata Title dan Subject tetap kosong.
-Fitur **ithenticate to Turnitin** menggunakan `logo-turnitin.svg` sebagai
-logo header dan footer di seluruh halaman hasil, termasuk sampul dan naskah.
-Issue dan Journal juga tersedia sebagai kolom opsional pada sampul. Baris
-yang tidak diisi tidak ditampilkan; author kosong tetap tidak memakai default.
+Fitur **ithenticate to Turnitin** menggunakan `assets/logo-turnitin.png`,
+yaitu gambar transparan yang diekstrak langsung dari PDF referensi
+`Jawaban UTS SRI ASTUTI EKA PUTRI 25151013.pdf`. Logo tampil pada header dan
+footer di seluruh halaman hasil, termasuk sampul dan naskah.
+Author pada sampul hanya muncul saat diisi. Baris Issue dan Journal mengikuti
+isian pengguna dan dirapatkan ketika salah satunya kosong. Description bawaan
+adalah `Konsorsium Turnitin Relawan Jurnal Indonesia` dan dapat diganti saat
+konversi. Judul tampilan dari sampul ekspor yang terbaca tetap digunakan.
 Download Date menunjukkan waktu konversi, bukan tanggal yang disalin dari contoh.
 
-Layout mengikuti referensi terbaru: ukuran Letter, margin luar 36 pt,
-font Lexend Deca/Noto Sans, header/footer 6 pt, kolom sumber 364 pt,
+Layout mengikuti ukuran referensi: Letter, margin luar 36 pt, nama author
+20 pt, judul 17 pt, informasi sampul 8 pt, header/footer 6 pt, kolom sumber 364 pt,
 jarak sumber 48 pt, 11 sumber di halaman pertama dan 14 pada halaman berikutnya.
+Font yang dipakai adalah Lexend Deca dan Noto Sans dengan fallback Hangul.
 Penanda similarity berada di margin kiri dan memakai warna yang sama dengan
 daftar sumber; penanda yang bertemu pada satu baris ditata berdampingan.
 Halaman naskah Letter mempertahankan posisi asli; ukuran lain diskalakan
@@ -198,7 +205,7 @@ Kesalahan input memakai exit code 1; argumen tidak lengkap memakai code 2.
 
 ## File aplikasi
 
-Pertahankan `main.py`, `replace_pdf_logo.py`, `logo-turnitin.svg`, `logo-ithenticate.svg`,
+Pertahankan `main.py`, `conversion.py`, `replace_pdf_logo.py`, `logo-ithenticate.svg`,
 `requirements.txt`, `logo.jpg`, `README.md`, dan folder
 `assets/` beserta isinya. Semua aset dicari relatif terhadap lokasi script.
 Paket `pdf-converter-production.zip` hanya memuat file aplikasi tersebut.

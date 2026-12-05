@@ -15,6 +15,8 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
+from conversion import DOCUMENT_EXTENSION, clean_report_name, similarity_output_name
+
 try:
     from pypdf import PdfReader, PdfWriter, Transformation
     from pypdf.annotations import Link
@@ -37,6 +39,8 @@ WIDTH, HEIGHT = 612, 792
 FIRST_SOURCE_COUNT, NEXT_SOURCE_COUNT = 11, 14
 SOURCE_ROW_HEIGHT = 48
 ASSETS = Path(__file__).with_name('assets')
+DEFAULT_LOGO = ASSETS / 'logo-turnitin.png'
+DEFAULT_DESCRIPTION = 'Konsorsium Turnitin Relawan Jurnal Indonesia'
 FONT_GROUPS = {}
 VECTORS = {}
 
@@ -72,7 +76,7 @@ def font_runs(content, group='regular'):
         candidates = candidates + FONT_GROUPS['heading']
     if group in ('display', 'heading'):
         candidates = candidates + FONT_GROUPS['bold']
-    candidates = candidates + FONT_GROUPS['regular']
+    candidates = candidates + FONT_GROUPS['regular'] + FONT_GROUPS.get('fallback', [])
     for name in FONT_GROUPS[group]:
         if all(ord(char) in pdfmetrics.getFont(name).face.charToGlyph for char in str(content)):
             return [(name, str(content))]
@@ -91,7 +95,7 @@ def text_width(content, size, group='regular'):
     return sum(pdfmetrics.stringWidth(run, name, size) for name, run in font_runs(content, group))
 
 
-def label(c, x, baseline_top, content, size=7.5, group='regular', color='#181818', align='left', max_width=None):
+def label(c, x, baseline_top, content, size=7.5, group='regular', color='#191919', align='left', max_width=None):
     """Place text by baseline measured from the top edge of the reference."""
     content = str(content)
     width = text_width(content, size, group)
@@ -214,7 +218,31 @@ def parse_sources(page_texts):
     return sources
 
 
-def read_formatted_report(texts):
+def read_cover_title(page, summary):
+    """Read the display title separately from the file name."""
+    rows = {}
+
+    def collect(text, cm, tm, _font, size):
+        if not text.strip():
+            return
+        x = tm[4] * cm[0] + tm[5] * cm[2] + cm[4]
+        top = HEIGHT - (tm[4] * cm[1] + tm[5] * cm[3] + cm[5])
+        size = abs(size * (tm[2] * cm[1] + tm[3] * cm[3]))
+        title_position = any(abs(top - baseline) < .1 for baseline in (354, 370, 386))
+        if x >= 32 and size < 19 and (title_position or (330 <= top <= 397 and size >= 13)):
+            rows.setdefault(round(top, 1), []).append(text)
+
+    page.extract_text(visitor_text=collect)
+    if not rows:
+        return ''
+    # The full text also includes spacing inferred across adjacent font runs.
+    words = ''.join(rows[max(rows)]).split()
+    joined = ''.join(words)
+    return next((' '.join(line.split()) for line in summary.splitlines()
+                 if ''.join(line.split()) == joined), ' '.join(words))
+
+
+def read_formatted_report(texts, cover_page):
     summary, overview = texts[:2]
 
     def field(*names):
@@ -275,7 +303,8 @@ def read_formatted_report(texts):
     exclusions = [line.strip() for line in filtered[1].splitlines() if line.strip()] if filtered else []
     file_name = field('File Name')
     return dict(
-        title=file_name, file_name=file_name, file_size=re.sub(r'\s+KB$', 'KB', field('File Size')),
+        title=read_cover_title(cover_page, summary) or file_name, file_name=file_name,
+        file_size=re.sub(r'\s+KB$', 'KB', field('File Size')),
         submitted=field('Submission Date'), reported=field('Download Date', 'Report Date'), report_id=report_id,
         overall=overall, databases={name: score(overview, name) for name in TURNITIN_DATABASES},
         exclusions=exclusions, small_matches=None, sources=sources, manuscript=manuscript,
@@ -291,7 +320,7 @@ def read_report(reader):
     if re.search(r'(?m)^Page 1 of \d+ - Cover Page\b', summary) and 'Document Details' in summary:
         if len(texts) < 3:
             raise ValueError('Halaman laporan similarity tidak lengkap.')
-        return read_formatted_report(texts)
+        return read_formatted_report(texts, reader.pages[0])
 
     def value(label):
         match = re.search(rf"{label}\s*\n([^\n]+)", summary, re.I)
@@ -370,30 +399,30 @@ def make_page(number, total, section, report, logo, draw=None, footer_top=758):
 
 
 def cover(c, report):
-    rows = [(name, (report.get(name) or '').strip()) for name in ('issue', 'journal')]
     description = (report.get('description') or '').strip()
-    rows.append(('institution', description or 'Toyohashi University of Technology'))
+    rows = [(name, (report.get(name) or '').strip()) for name in ('issue', 'journal')]
     rows = [(name, value) for name, value in rows if value]
+    rows.append(('institution', description or DEFAULT_DESCRIPTION))
     title_baseline = 386 - 16 * (len(rows) - 1)
     author = (report.get('author') or '').strip()
     if author:
         label(c, 36, title_baseline - 30, author, 20, 'display', max_width=540)
     label(c, 36, title_baseline, report['title'], 17, 'heading', max_width=540)
-    for i, (name, value) in enumerate(rows):
-        baseline = title_baseline + 20 + i * 16
+    for index, (name, value) in enumerate(rows):
+        baseline = title_baseline + 20 + index * 16
         reference_icon(c, name, 36, baseline - 9, 12, 12)
-        label(c, 56, baseline, value, 8, color='#666666', max_width=520)
+        label(c, 56, baseline, value, 8, color='#636363', max_width=520)
     divider(c, 425)
     label(c, 36, 454, 'Document Details', 10, 'bold')
     fields = [("Submission ID", submission_id(report)),
               ("Submission Date", report['submitted']),
               ("Download Date", report.get('downloaded') or report['reported']),
-              ("File Name", report.get('file_name') or (report['title'] if re.search(r'\.(pdf|docx?|txt|rtf|odt)$',report['title'],re.I) else report['title'] + '.pdf')),
+              ("File Name", report.get('file_name') or (report['title'] if DOCUMENT_EXTENSION.search(report['title']) else report['title'] + '.pdf')),
               ("File Size", report['file_size'].replace('KB', ' KB'))]
     for i, (field_label, value) in enumerate(fields):
         baseline = 480 + i * 36
         # Keep labels muted while retaining the reference's bold metadata font.
-        label(c, 36, baseline, field_label, 7, 'bold', '#666666')
+        label(c, 36, baseline, field_label, 7, 'bold', '#636363')
         label(c, 36, baseline + 14, value, 7, 'bold', max_width=350)
     c.setFillColorRGB(.97265625, .97265625, .97265625)
     c.rect(403, HEIGHT - 548, 89, 78, fill=1, stroke=0)
@@ -410,13 +439,15 @@ def database_summary(c, report, baseline_top):
         name, x, offset, w, h = [('internet',60,6.5,8.5,8.5),
                                 ('publication',60,6,9,6.5),('student',61,6,6.5,6.5)][i]
         reference_icon(c, name, x, row-offset, w, h)
-        label(c, 74.5, row, title, 7)
+        label(c, 74, row, title, 7)
 
 
 def overview(c, report):
-    label(c, 36, 72, f"{report['overall']}  Overall Similarity", 17, 'heading')
+    score = report['overall']
+    label(c, 36, 72, score, 17, 'heading')
+    label(c, 46 + text_width(score, 17, 'heading'), 72, 'Overall Similarity', 17, 'heading')
     label(c, 36, 87.5, 'The combined total of all matches, including overlapping sources, for each database.',
-          7, color='#666666')
+          7, color='#636363')
     exclusions = report['exclusions'][:]
     if report['small_matches']:
         exclusions.append(f"Small Matches ({report['small_matches'].group(1).replace('Less then', 'Less than')})")
@@ -425,7 +456,7 @@ def overview(c, report):
     summary_top = 111.5
     for i, title in enumerate(exclusions):
         baseline = 129.5 + i * 14
-        c.setFillColor(HexColor('#181818'))
+        c.setFillColor(HexColor('#191919'))
         p = c.beginPath()
         p.moveTo(39, HEIGHT - baseline + 4)
         p.lineTo(41.5, HEIGHT - baseline + 2)
@@ -447,15 +478,15 @@ def source_list(c, report, sources, first):
         divider(c, 140)
         label(c, 36, 169, 'Top Sources', 10, 'bold')
         label(c, 36, 184, 'The sources with the highest number of matches within the submission. Overlapping sources will not be displayed.',
-              7, color='#666666')
+              7, color='#636363')
         top = 198
     else:
         top = 75
     for number, title, score, kind in sources:
         foreground, background = SOURCE_COLORS[(number - 1) % len(SOURCE_COLORS)]
         c.setFillColorRGB(*foreground)
-        c.roundRect(36, HEIGHT - top - 15, 24.5, 15, 7.5, fill=1, stroke=0)
-        label(c, 48.25, top + 10, number, 7, 'bold', '#FFFFFF', 'center')
+        c.roundRect(36, HEIGHT - top - 15, 24.5, 15, 7, fill=1, stroke=0)
+        label(c, 48.25, top + 10, number, 7, 'bold', '#FEFEFE', 'center')
         c.setFillColorRGB(*background)
         c.roundRect(66, HEIGHT - top - 15, 70, 15, 7.5, fill=1, stroke=0)
         label(c, 101, top + 10, kind, 7, 'bold', align='center', max_width=64)
@@ -490,8 +521,8 @@ def highlight_state(resources):
     states = resources['/ExtGState'] if '/ExtGState' in resources else DictionaryObject()
     resources[NameObject('/ExtGState')] = states
     states[name] = DictionaryObject({
-        NameObject('/Type'): NameObject('/ExtGState'), NameObject('/ca'): FloatObject(1),
-        NameObject('/CA'): FloatObject(1), NameObject('/BM'): NameObject('/Multiply'),
+        NameObject('/Type'): NameObject('/ExtGState'), NameObject('/ca'): FloatObject(.8),
+        NameObject('/BM'): NameObject('/Multiply'),
     })
     return name
 
@@ -731,8 +762,8 @@ def relocate_match_indicators(source, reader, scale, dy):
         markers.append(marker)
         removed.update(range(shape_start, shape_end))
         removed.update(range(start, end))
-    # Paint highlight backgrounds with the reference palette. Multiply preserves
-    # the manuscript glyphs beneath the rectangles, even at full opacity.
+    # Paint highlight backgrounds at the reference opacity and preserve the
+    # manuscript glyphs beneath the rectangles with Multiply blending.
     insert_gs = set()
     if markers:
         paint = highlight_state(source['/Resources'])
@@ -768,11 +799,11 @@ def draw_match_indicators(c, markers):
         x=marker['x']
         c.roundRect(x, HEIGHT - top - 15.507692, 17.723077, 15.507692, 7.753846, fill=1, stroke=0)
         number = marker['number']
-        label(c, x+8.8615385, top+10.523077, number, 7.753846, 'bold', '#FFFFFF', 'center')
+        label(c, x+8.8615385, top+10.523077, number, 7.753846, 'bold', '#FEFEFE', 'center')
 
 
 def default_output_path(input_path, force=False):
-    base = input_path.with_name(f'{input_path.stem}_turnitin.pdf')
+    base = input_path.with_name(similarity_output_name(input_path.name))
     if force or not base.exists():
         return base
     number = 2
@@ -820,13 +851,16 @@ def convert(input_path, output_path=None, logo=None, author=None, description=No
     if output_path.exists() and not force:
         raise FileExistsError(f"Output sudah ada: {output_path}. Pilih nama baru.")
     load_assets()
-    logo = Path(logo).expanduser().resolve() if logo else Path(__file__).with_name('logo-turnitin.svg')
+    logo = Path(logo).expanduser().resolve() if logo else DEFAULT_LOGO
     if not logo.is_file():
         raise FileNotFoundError(f'Logo tidak ditemukan: {logo}')
     reader = PdfReader(input_path)
     if reader.is_encrypted and not reader.decrypt(''):
         raise ValueError('PDF dilindungi password. Gunakan salinan PDF yang sudah dibuka proteksinya.')
     report = read_report(reader)
+    report['title'] = clean_report_name(report['title'])
+    if 'file_name' in report:
+        report['file_name'] = clean_report_name(report['file_name'])
     formatted = report.get('formatted', False)
     now = datetime.now().astimezone()
     offset = int(now.utcoffset().total_seconds() // 60)
@@ -900,7 +934,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('input', help='Path laporan similarity PDF')
     parser.add_argument('output', nargs='?', help='Opsional; default: <nama_input>_turnitin.pdf')
-    parser.add_argument("--logo", type=Path, default=Path(__file__).with_name("logo-turnitin.svg"))
+    parser.add_argument('--logo', type=Path, default=DEFAULT_LOGO)
     parser.add_argument('--author', help='Nama penulis untuk judul sampul (opsional)')
     parser.add_argument('--description', help='Keterangan di bawah nama dokumen (opsional)')
     parser.add_argument('--issue', help='Keterangan issue di sampul (opsional)')

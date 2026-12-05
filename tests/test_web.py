@@ -84,10 +84,10 @@ class WebTests(unittest.TestCase):
         self.assertEqual(args, ('laporan baru.pdf', data, 'Penulis Web', 'Deskripsi uji'))
 
     def test_upload_runs_real_converter_and_keeps_metadata_empty(self):
-        args = web.parse_form(*multipart('laporan baru.pdf', pdf_fixture()))
+        args = web.parse_form(*multipart('laporan baru_Gz_Report.pdf', pdf_fixture()))
         pdf, name = web.convert_upload(*args, issue='Issue Web', journal='Journal Web')
         reader = PdfReader(io.BytesIO(pdf))
-        self.assertEqual(name, 'laporan baru_turnitin.pdf')
+        self.assertEqual(name, 'laporan baru_Report_turnitin.pdf')
         self.assertEqual(len(reader.pages), 3)
         cover = ''.join(reader.pages[0].extract_text().split())
         self.assertIn('PenulisWeb', cover)
@@ -97,6 +97,9 @@ class WebTests(unittest.TestCase):
         self.assertEqual(reader.metadata.get('/Title'), '')
         self.assertEqual(reader.metadata.get('/Subject'), '')
         self.assertIn('Original manuscript', reader.pages[-1].extract_text())
+        for page in reader.pages:
+            self.assertTrue(any(image.image.size == (1392, 417) and image.image.mode == 'RGBA'
+                                for image in page.images))
 
     def test_invalid_and_empty_files_are_rejected(self):
         for filename, data in [('test.txt', b'%PDF-1.7'), ('test.pdf', b'not PDF'), ('', b''), ('test.pdf', b'')]:
@@ -116,7 +119,7 @@ class WebTests(unittest.TestCase):
     def test_form_renders_with_escaped_errors(self):
         page = web.form_page('<script>bad()</script>').decode('utf-8')
         self.assertIn('&lt;script&gt;bad()&lt;/script&gt;', page)
-        self.assertIn('>Toyohashi University of Technology</textarea>', page)
+        self.assertIn('>Konsorsium Turnitin Relawan Jurnal Indonesia</textarea>', page)
         for field in ['author', 'description', 'file']:
             self.assertIn(f'name="{field}"', page)
 
