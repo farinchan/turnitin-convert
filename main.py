@@ -649,11 +649,10 @@ def prepare_formatted_manuscript(source, document):
     # margin badges use white text drawn after a filled connector and two caps.
     body = ContentStream(form, document)
     ops = body.operations
-    groups = list(graphics_groups(ops, group_depth=1))
-    # The outer graphics state can also contain drawing operations directly,
-    # such as table rules and underlines between or after the nested groups.
-    if not groups or list(graphics_groups(ops)) != [(0, len(ops))]:
+    # Unmarked pages can draw all of their content directly in the outer state.
+    if list(graphics_groups(ops)) != [(0, len(ops))]:
         raise ValueError('Struktur naskah tertanam tidak didukung.')
+    groups = list(graphics_groups(ops, group_depth=1))
     markers, removed = [], set()
     for index, (start, stop) in enumerate(groups[1:], 1):
         group = ops[start:stop]

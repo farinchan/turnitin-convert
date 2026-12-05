@@ -137,6 +137,19 @@ class LayoutTests(unittest.TestCase):
                 ([0, 0, 1], b'rg'), ([60, 580, 160, .8], b're'), ([], b'f*'), ([], b'Q'),
             ])
 
+            for name, data in (
+                ('blank', b'q 0 g 0 G Q'),
+                ('direct_text', b'q 0 g BT /F1 12 Tf 60 608 Td [(Direct manuscript text.)] TJ ET Q'),
+            ):
+                with self.subTest(manuscript=name):
+                    form.set_data(data)
+                    input_pdf = Path(folder) / f'{name}.pdf'
+                    fixture.write(input_pdf)
+                    body = PdfReader(main.convert(input_pdf)).pages[-1]
+                    self.assertEqual(body['/Resources']['/XObject']['/Body'].get_data(), data)
+                    self.assertNotIn('Old footer positioning', body.extract_text())
+                    self.assertFalse(body.get('/Annots'))
+
     def test_cover_compacts_optional_rows(self):
         main.load_assets()
         report = {'title': 'Report Title', 'report_id': 'oid:1:2', 'submitted': 'Jan 1, 2026',
