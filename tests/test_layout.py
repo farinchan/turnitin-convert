@@ -182,6 +182,19 @@ class LayoutTests(unittest.TestCase):
             write_verified = main.write_verified_pdf
 
             def capture_baseline(writer, *args, **kwargs):
+                for index, page in enumerate(writer.pages[:2]):
+                    form = DecodedStreamObject()
+                    form.set_data(f'q /GS0 gs {index} 0 1 1 re f Q'.encode('ascii'))
+                    form.update({
+                        NameObject('/Subtype'): NameObject('/Form'),
+                        NameObject('/BBox'): ArrayObject(map(NumberObject, (0, 0, 2, 1))),
+                        NameObject('/Resources'): DictionaryObject({
+                            NameObject('/ExtGState'): DictionaryObject({
+                                NameObject('/GS0'): DictionaryObject({NameObject('/ca'): NumberObject(1)}),
+                            }),
+                        }),
+                    })
+                    page['/Resources']['/XObject'][NameObject('/TestForm')] = writer._add_object(form)
                 writer.write(baseline)
                 return write_verified(writer, *args, **kwargs)
 
@@ -190,10 +203,18 @@ class LayoutTests(unittest.TestCase):
             self.assertLess(output.stat().st_size, baseline.stat().st_size * 0.75)
             before, after = PdfReader(baseline), PdfReader(output)
             self.assertEqual(len(before.pages), len(after.pages))
+            states = [page['/Resources']['/XObject']['/TestForm']['/Resources'].raw_get('/ExtGState')
+                      for page in after.pages[:2]]
+            self.assertEqual(states[0].idnum, states[1].idnum)
+            logo_ids = set()
             for original, compressed in zip(before.pages, after.pages):
                 self.assertEqual(original.extract_text(), compressed.extract_text())
                 self.assertEqual(original.get_contents().get_data(), compressed.get_contents().get_data())
                 self.assertEqual(original.mediabox, compressed.mediabox)
+                logo = next(ref for ref in compressed['/Resources']['/XObject'].values()
+                            if ref.get_object().get('/Width') == 1392)
+                logo_ids.add(logo.idnum)
+            self.assertEqual(len(logo_ids), 1)
 
     def test_actual_conversion_paginates_sources_and_keeps_margin_links(self):
         with tempfile.TemporaryDirectory() as folder:

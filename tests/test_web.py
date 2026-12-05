@@ -96,6 +96,7 @@ class WebTests(unittest.TestCase):
         self.assertIn('JournalWeb',cover)
         self.assertEqual(reader.metadata.get('/Title'), '')
         self.assertEqual(reader.metadata.get('/Subject'), '')
+        self.assertEqual(reader.metadata.get('/Producer'), '')
         self.assertIn('Original manuscript', reader.pages[-1].extract_text())
         for page in reader.pages:
             self.assertTrue(any(image.image.size == (1392, 417) and image.image.mode == 'RGBA'

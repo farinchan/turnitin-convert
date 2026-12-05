@@ -84,7 +84,7 @@ python web.py
 
 Buka **http://127.0.0.1:8000**. Isi author dan description bila diperlukan,
 pilih PDF, lalu klik **Konversi dan unduh**. Hasil diunduh dengan nama
-`nama_input_turnitin.pdf`; metadata Title dan Subject tetap kosong.
+`nama_input_turnitin.pdf`; metadata Title, Subject, dan Producer dikosongkan.
 Fitur **ithenticate to Turnitin** menggunakan `assets/logo-turnitin.png`,
 yaitu gambar transparan yang diekstrak langsung dari PDF referensi
 `Jawaban UTS SRI ASTUTI EKA PUTRI 25151013.pdf`. Logo tampil pada header dan

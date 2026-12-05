@@ -819,7 +819,19 @@ def write_verified_pdf(writer, output_path, total, report, force=False):
     # Recompress drawing commands and share identical fonts/images losslessly.
     for page in writer.pages:
         page.compress_content_streams(level=9)
-    writer.compress_identical_objects(remove_duplicates=True, remove_unreferenced=True)
+    # Some exports copy the same large graphics state dictionary into every
+    # manuscript form. Indirect objects let pypdf share those dictionaries.
+    for obj in tuple(writer._objects):
+        if not isinstance(obj, DictionaryObject) or '/Resources' not in obj:
+            continue
+        resources = obj['/Resources']
+        states = resources.get('/ExtGState') if isinstance(resources, DictionaryObject) else None
+        if isinstance(states, DictionaryObject):
+            resources[NameObject('/ExtGState')] = writer._add_object(states)
+    # Deduplicating a mask or font stream can make its parent object identical
+    # to another one. The second pass compares the updated references.
+    writer.compress_identical_objects(remove_unreferenced=False)
+    writer.compress_identical_objects()
     output_path.parent.mkdir(parents=True, exist_ok=True)
     handle, temporary = tempfile.mkstemp(prefix='.pdf-convert-', suffix='.tmp', dir=output_path.parent)
     temporary = Path(temporary)
@@ -923,7 +935,7 @@ def convert(input_path, output_path=None, logo=None, author=None, description=No
                     target_page_index=source_page, fit=Fit.xyz(left=36, top=HEIGHT - row_top + 12)))
     writer.add_metadata({"/Title": "",
                          "/Subject": "",
-                         "/Producer": "Python / pypdf / ReportLab"})
+                         "/Producer": ""})
     write_verified_pdf(writer, output_path, total, report, force)
     print(f"Berhasil: {output_path} ({total} halaman, similarity {report['overall']}, {len(report['sources'])} sumber)")
     return output_path
